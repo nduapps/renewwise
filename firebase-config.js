@@ -9,7 +9,10 @@ export const firebaseConfig = {
   projectId: "renewwise-59977",
   storageBucket: "renewwise-59977.firebasestorage.app",
   messagingSenderId: "636095153429",
-  appId: "1:636095153429:web:023e9259f2be0145d7d51c"
+  appId: "1:636095153429:web:023e9259f2be0145d7d51c",
+  // Phase 2 - push notifications. Firebase console > Project settings > Cloud Messaging >
+  // Web Push certificates > Generate key pair, then paste the "Key pair" value here.
+  vapidKey: "BJFvjGQDONFNIT7xRGysJ-QYUn7nLWORzQb-RllLNs36uz4g4UVtFqZds8iRRkIHjyEbEXAFpyXHZPQ_8BPSx1Q"
 };
 
 // App-wide defaults (users can change these in Settings)

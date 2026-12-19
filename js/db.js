@@ -19,6 +19,8 @@ function logWriteError(err) {
   window.dispatchEvent(new CustomEvent("rw-write-error", { detail: err && err.message ? err.message : String(err) }));
 }
 
+function data_lang() { try { return (navigator.language || "en").toLowerCase().startsWith("fr") ? "fr" : "en"; } catch (e) { return "en"; } }
+
 // Creates the profile on first sign-in. plan is always "free" here;
 // the owner changes their own plan to "owner" in the Firebase console.
 export async function ensureUserDoc(user) {
@@ -36,6 +38,8 @@ export async function ensureUserDoc(user) {
     homeCurrency: APP_DEFAULTS.homeCurrency,
     timeZone: tz,
     emailReminders: true,
+    language: data_lang(),
+    dateFormat: "auto",
     createdAt: serverTimestamp()
   });
 }
@@ -66,7 +70,7 @@ export function watchItems(uid, callback) {
 }
 
 // Adds or updates an item. Returns its id straight away.
-export function saveItem(uid, data, existingId) {
+export function saveItem(uid, data, existingId, existing) {
   const ref = existingId ? itemRef(uid, existingId) : doc(itemsCol(uid));
   const record = {
     name: String(data.name || "").trim(),
@@ -84,8 +88,17 @@ export function saveItem(uid, data, existingId) {
     paidVia: String(data.paidVia || "").trim(),
     notes: String(data.notes || "").trim(),
     status: data.status || "active",
+    isTrial: !!data.isTrial,
+    cancelUrl: String(data.cancelUrl || "").trim(),
     updatedAt: serverTimestamp()
   };
+  // Price change log: record when the cost or currency of an existing item changes
+  if (existing && (Number(existing.cost) !== record.cost || existing.currency !== record.currency)) {
+    const hist = Array.isArray(existing.priceHistory) ? existing.priceHistory.slice(-29) : [];
+    hist.push({ date: data.today || "", fromCost: Number(existing.cost) || 0, fromCurrency: existing.currency || record.currency,
+      toCost: record.cost, toCurrency: record.currency });
+    record.priceHistory = hist;
+  }
   if (existingId) {
     updateDoc(ref, record).catch(logWriteError);
   } else {
@@ -97,7 +110,7 @@ export function saveItem(uid, data, existingId) {
 }
 
 // Logs the payment and moves the item to its next due date in one step.
-export function markRenewed(uid, item, payment, newDueDate) {
+export function markRenewed(uid, item, payment, newDueDate, opts) {
   const batch = writeBatch(db);
   const payRef = doc(paymentsCol(uid, item.id));
   batch.set(payRef, {
@@ -115,6 +128,7 @@ export function markRenewed(uid, item, payment, newDueDate) {
     remindOn: remindOnFor(newDueDate, item.leadDays),
     status: "active",
     lastNotified: "",
+    ...(opts && opts.endTrial ? { isTrial: false, leadDays: opts.leadDays, remindOn: remindOnFor(newDueDate, opts.leadDays) } : {}),
     updatedAt: serverTimestamp()
   });
   batch.commit().catch(logWriteError);
@@ -152,6 +166,8 @@ export async function deleteAllUserData(uid) {
     pays.forEach(p => refs.push(p.ref));
     refs.push(it.ref);
   }
+  const devices = await getDocs(collection(db, "users", uid, "devices"));
+  devices.forEach(d => refs.push(d.ref));
   refs.push(userRef(uid));
   for (let i = 0; i < refs.length; i += 400) {
     const batch = writeBatch(db);

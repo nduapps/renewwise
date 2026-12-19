@@ -15,6 +15,13 @@ service cloud.firestore {
       // The app can never change the plan (you set "owner" yourself in the console).
       allow update: if isOwner(uid) && request.resource.data.plan == resource.data.plan;
 
+      // Phase 2: devices registered for push notifications
+      match /devices/{deviceId} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid)
+          && request.resource.data.token is string && request.resource.data.token.size() < 4096;
+      }
+
       match /items/{itemId} {
         function validItem(d) {
           return d.name is string && d.name.size() > 0 && d.name.size() <= 80
@@ -24,7 +31,10 @@ service cloud.firestore {
             && isDate(d.dueDate) && isDate(d.remindOn)
             && d.leadDays is int && d.leadDays >= 0 && d.leadDays <= 365
             && d.status in ['active', 'archived', 'cancelled']
-            && (!('notes' in d) || (d.notes is string && d.notes.size() <= 500));
+            && (!('notes' in d) || (d.notes is string && d.notes.size() <= 500))
+            && (!('cancelUrl' in d) || (d.cancelUrl is string && d.cancelUrl.size() <= 300))
+            && (!('isTrial' in d) || d.isTrial is bool)
+            && (!('priceHistory' in d) || (d.priceHistory is list && d.priceHistory.size() <= 30));
         }
         allow read, delete: if isOwner(uid);
         allow create, update: if isOwner(uid) && validItem(request.resource.data);

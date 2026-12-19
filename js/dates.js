@@ -10,7 +10,8 @@ export const CYCLES = {
   oneoff:    { label: "One-off expiry",  leadDays: 30 }
 };
 
-export function defaultLeadDays(cycle, everyN) {
+export function defaultLeadDays(cycle, everyN, isTrial) {
+  if (isTrial) return 2;
   const n = Math.max(1, parseInt(everyN, 10) || 1);
   if (cycle === "months") return n === 1 ? 1 : n <= 3 ? 3 : n < 12 ? 7 : 30;
   if (cycle === "years") return n === 1 ? 7 : 30;
@@ -108,18 +109,25 @@ export function bucketFor(dueDate, today) {
   return "later";
 }
 
-export function humanDays(dueDate, today) {
+// tr: translation function t(key, vars)
+export function humanDays(dueDate, today, tr) {
   const diff = daysBetween(today, dueDate);
-  if (diff === 0) return "Due today";
-  if (diff === 1) return "Due tomorrow";
-  if (diff === -1) return "1 day overdue";
-  if (diff < 0) return Math.abs(diff) + " days overdue";
-  return "In " + diff + " days";
+  const f = tr || ((k, v) => ({ dueToday: "Due today", dueTomorrow: "Due tomorrow", overdue1: "1 day overdue",
+    overdueN: (v && v.n) + " days overdue", inDays: "In " + (v && v.n) + " days" })[k]);
+  if (diff === 0) return f("dueToday");
+  if (diff === 1) return f("dueTomorrow");
+  if (diff === -1) return f("overdue1");
+  if (diff < 0) return f("overdueN", { n: Math.abs(diff) });
+  return f("inDays", { n: diff });
 }
 
-export function displayDate(iso, locale) {
+// fmt: "auto" | "DMY" | "MDY" | "YMD"
+export function displayDate(iso, locale, fmt) {
   if (!isValidISO(iso)) return iso || "";
   const { y, m, d } = parseDate(iso);
+  if (fmt === "DMY") return pad(d) + "/" + pad(m) + "/" + y;
+  if (fmt === "MDY") return pad(m) + "/" + pad(d) + "/" + y;
+  if (fmt === "YMD") return iso;
   try {
     return new Intl.DateTimeFormat(locale || "en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })
       .format(new Date(Date.UTC(y, m - 1, d)));

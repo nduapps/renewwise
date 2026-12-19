@@ -17,89 +17,88 @@
   <header class="topbar">
     <div class="brand"><img src="icons/icon-192.png" alt="" width="28" height="28"><span>RenewWise</span></div>
     <div class="topbar-right">
-      <span id="syncStatus" class="sync" title="Sync status">…</span>
-      <button id="settingsBtn" class="icon-btn hidden" aria-label="Settings">⚙</button>
+      <span id="syncStatus" class="sync">…</span>
+      <button id="settingsBtn" class="icon-btn hidden" data-i18n-aria="settings">⚙</button>
     </div>
   </header>
 
-  <!-- Shown when signed out -->
   <section id="signedOut" class="screen hidden">
     <div class="welcome">
       <img src="icons/icon-512.png" alt="" width="96" height="96">
-      <h1>Never miss a renewal</h1>
-      <p>Licences, car papers, domains, subscriptions. One list, with reminders before anything expires.</p>
-      <button id="signInBtn" class="btn primary big">Sign in with Google</button>
-      <p class="small muted">First sign-in needs internet. After that RenewWise works offline.</p>
-      <p class="small"><a href="privacy.html">Privacy policy</a></p>
+      <h1 data-i18n="signInTitle"></h1>
+      <p data-i18n="signInText"></p>
+      <button id="signInBtn" class="btn primary big" data-i18n="signInBtn"></button>
+      <p class="small muted" data-i18n="signInNote"></p>
+      <p class="small"><a href="privacy.html" data-i18n="privacy"></a></p>
+      <p class="small"><a href="#" data-lang="en">English</a> · <a href="#" data-lang="fr">Français</a></p>
     </div>
   </section>
 
-  <!-- Main app -->
   <main id="signedIn" class="screen hidden">
     <section class="summary card">
-      <div>
-        <div class="muted small">Next 12 months</div>
-        <div id="yearTotals" class="totals">—</div>
+      <div class="sum-left">
+        <div class="muted small" data-i18n="next12"></div>
+        <div id="yearTotal" class="totals">—</div>
+        <div id="yearBreakdown" class="small muted"></div>
       </div>
       <div class="counts">
-        <div><strong id="countOverdue">0</strong><span>Overdue</span></div>
-        <div><strong id="countWeek">0</strong><span>This week</span></div>
-        <div><strong id="countActive">0</strong><span>Active</span></div>
+        <div><strong id="countOverdue">0</strong><span data-i18n="overdue"></span></div>
+        <div><strong id="countWeek">0</strong><span data-i18n="thisWeek"></span></div>
+        <div><strong id="countTrials">0</strong><span data-i18n="trials"></span></div>
+        <div><strong id="countActive">0</strong><span data-i18n="active"></span></div>
       </div>
     </section>
 
     <section class="toolbar">
-      <input id="searchBox" type="search" placeholder="Search name, provider, notes" aria-label="Search">
-      <select id="categoryFilter" aria-label="Category filter"></select>
-      <select id="statusFilter" aria-label="Status filter">
-        <option value="active">Active</option>
-        <option value="archived">Archived</option>
-        <option value="cancelled">Cancelled</option>
-        <option value="all">All</option>
+      <input id="searchBox" type="search" data-i18n-ph="search" data-i18n-aria="search">
+      <select id="categoryFilter" data-i18n-aria="category"></select>
+      <select id="statusFilter" data-i18n-aria="status">
+        <option value="active" data-i18n="statusActive"></option>
+        <option value="archived" data-i18n="statusArchived"></option>
+        <option value="cancelled" data-i18n="statusCancelled"></option>
+        <option value="all" data-i18n="statusAll"></option>
       </select>
     </section>
 
     <div id="lists"></div>
-    <div id="emptyState" class="empty hidden">
-      <p>No items yet.</p>
-      <p class="muted">Tap <strong>+</strong> to add your first licence, subscription or renewal.</p>
-    </div>
+    <div id="emptyState" class="empty hidden"></div>
   </main>
 
-  <button id="addBtn" class="fab hidden" aria-label="Add item">+</button>
+  <button id="addBtn" class="fab hidden" data-i18n-aria="addItem">+</button>
 
   <!-- Item form -->
   <dialog id="itemDialog" class="sheet">
     <form id="itemForm" method="dialog" novalidate>
-      <h2 id="itemFormTitle">Add item</h2>
-      <label>Name<input name="name" required maxlength="80" placeholder="e.g. Practising licence"></label>
+      <h2 id="itemFormTitle"></h2>
+      <label id="templateWrap"><span data-i18n="template"></span><select id="templateSelect"></select></label>
+      <label><span data-i18n="name"></span><input name="name" required maxlength="80" data-i18n-ph="namePh"></label>
       <div class="row">
-        <label>Category<select name="category" id="categorySelect"></select></label>
-        <label>Provider<input name="provider" maxlength="80" placeholder="e.g. Cloudflare"></label>
+        <label><span data-i18n="category"></span><select name="category" id="categorySelect"></select></label>
+        <label><span data-i18n="provider"></span><input name="provider" maxlength="80" data-i18n-ph="providerPh"></label>
+      </div>
+      <label class="check"><input name="isTrial" type="checkbox"> <span data-i18n="isTrial"></span></label>
+      <div class="row">
+        <label><span id="costLabel" data-i18n="cost"></span><input name="cost" type="number" inputmode="decimal" min="0" step="0.01" value="0"></label>
+        <label><span data-i18n="currency"></span><input name="currency" maxlength="3" list="currencyList" autocapitalize="characters"></label>
+      </div>
+      <datalist id="currencyList"></datalist>
+      <div class="row">
+        <label><span data-i18n="cycle"></span><select name="cycle" id="cycleSelect"></select></label>
+        <label id="everyNWrap" class="hidden"><span data-i18n="everyN"></span><input name="everyN" type="number" min="1" max="50" value="1"></label>
       </div>
       <div class="row">
-        <label>Cost<input name="cost" type="number" inputmode="decimal" min="0" step="0.01" value="0"></label>
-        <label>Currency<input name="currency" maxlength="3" list="currencyList" autocapitalize="characters"></label>
-      </div>
-      <datalist id="currencyList">
-        <option value="NGN"><option value="USD"><option value="GBP"><option value="EUR"><option value="GHS"><option value="KES"><option value="ZAR"><option value="CAD"><option value="AUD"><option value="INR">
-      </datalist>
-      <div class="row">
-        <label>Billing cycle<select name="cycle" id="cycleSelect"></select></label>
-        <label id="everyNWrap" class="hidden">Every N<input name="everyN" type="number" min="1" max="50" value="1"></label>
-      </div>
-      <div class="row">
-        <label>Next due / expiry date<input name="dueDate" type="date" required></label>
-        <label>Remind me (days before)<input name="leadDays" type="number" min="0" max="365" value="7"></label>
+        <label><span id="dueLabel" data-i18n="dueDate"></span><input name="dueDate" type="date" required></label>
+        <label><span data-i18n="leadDays"></span><input name="leadDays" type="number" min="0" max="365" value="7"></label>
       </div>
       <p id="remindPreview" class="small muted"></p>
-      <label class="check"><input name="autoRenew" type="checkbox"> Renews automatically</label>
-      <label>Paid via<input name="paidVia" maxlength="60" placeholder="e.g. GTB card, bank transfer (no card numbers)"></label>
-      <label>Notes<textarea name="notes" rows="2" maxlength="500" placeholder="Login hint, licence number location, contact…"></textarea></label>
+      <label class="check"><input name="autoRenew" type="checkbox"> <span data-i18n="autoRenew"></span></label>
+      <label><span data-i18n="paidVia"></span><input name="paidVia" maxlength="60" data-i18n-ph="paidViaPh"></label>
+      <label><span data-i18n="cancelUrl"></span><input name="cancelUrl" type="url" maxlength="300" inputmode="url" data-i18n-ph="cancelUrlPh"></label>
+      <label><span data-i18n="notes"></span><textarea name="notes" rows="2" maxlength="500" data-i18n-ph="notesPh"></textarea></label>
       <p id="formError" class="error hidden"></p>
       <div class="actions">
-        <button type="button" class="btn" data-close>Cancel</button>
-        <button type="submit" class="btn primary">Save</button>
+        <button type="button" class="btn" data-close data-i18n="cancel"></button>
+        <button type="submit" class="btn primary" data-i18n="save"></button>
       </div>
     </form>
   </dialog>
@@ -108,32 +107,37 @@
   <dialog id="detailDialog" class="sheet">
     <div id="detailBody"></div>
     <div class="actions wrap">
-      <button type="button" class="btn primary" id="renewBtn">Renewed</button>
-      <button type="button" class="btn" id="editBtn">Edit</button>
-      <button type="button" class="btn" id="archiveBtn">Archive</button>
-      <button type="button" class="btn" id="cancelItemBtn">Cancel item</button>
-      <button type="button" class="btn danger" id="deleteBtn">Delete</button>
-      <button type="button" class="btn" data-close>Close</button>
+      <button type="button" class="btn primary" id="renewBtn"></button>
+      <button type="button" class="btn" id="editBtn" data-i18n="edit"></button>
+      <button type="button" class="btn" id="cancelLinkBtn" data-i18n="openCancel"></button>
+      <button type="button" class="btn" id="icsBtn" data-i18n="addCalendar"></button>
+      <button type="button" class="btn" id="gcalBtn" data-i18n="googleCal"></button>
+      <button type="button" class="btn" id="archiveBtn"></button>
+      <button type="button" class="btn" id="cancelItemBtn"></button>
+      <button type="button" class="btn danger" id="deleteBtn" data-i18n="del"></button>
+      <button type="button" class="btn" data-close data-i18n="close"></button>
     </div>
-    <h3>Payment history</h3>
+    <h3 data-i18n="priceHistory"></h3>
+    <ul id="priceList" class="payments"></ul>
+    <h3 data-i18n="paymentHistory"></h3>
     <ul id="paymentList" class="payments"></ul>
   </dialog>
 
-  <!-- Renew -->
+  <!-- Renew / keep trial -->
   <dialog id="renewDialog" class="sheet">
     <form id="renewForm" method="dialog">
-      <h2>Mark as renewed</h2>
+      <h2 id="renewTitle"></h2>
       <div class="row">
-        <label>Amount paid<input name="amount" type="number" inputmode="decimal" min="0" step="0.01"></label>
-        <label>Currency<input name="currency" maxlength="3" list="currencyList"></label>
+        <label><span data-i18n="amountPaid"></span><input name="amount" type="number" inputmode="decimal" min="0" step="0.01"></label>
+        <label><span data-i18n="currency"></span><input name="currency" maxlength="3" list="currencyList"></label>
       </div>
-      <label>Date paid<input name="date" type="date" required></label>
-      <label>New due date<input name="newDue" type="date" required></label>
+      <label><span data-i18n="datePaid"></span><input name="date" type="date" required></label>
+      <label><span data-i18n="newDue"></span><input name="newDue" type="date" required></label>
       <p class="small muted" id="renewHint"></p>
-      <label>Note<input name="note" maxlength="120" placeholder="Optional"></label>
+      <label><span data-i18n="note"></span><input name="note" maxlength="120" data-i18n-ph="optional"></label>
       <div class="actions">
-        <button type="button" class="btn" data-close>Cancel</button>
-        <button type="submit" class="btn primary">Save renewal</button>
+        <button type="button" class="btn" data-close data-i18n="cancel"></button>
+        <button type="submit" class="btn primary" data-i18n="saveRenewal"></button>
       </div>
     </form>
   </dialog>
@@ -141,31 +145,96 @@
   <!-- Settings -->
   <dialog id="settingsDialog" class="sheet">
     <form id="settingsForm" method="dialog">
-      <h2>Settings</h2>
+      <h2 data-i18n="settings"></h2>
       <p class="small muted" id="accountInfo"></p>
-      <label>Country<input name="country" maxlength="60"></label>
+
+      <h3 data-i18n="region"></h3>
       <div class="row">
-        <label>Home currency<input name="homeCurrency" maxlength="3" list="currencyList"></label>
-        <label>Time zone<input name="timeZone" maxlength="60" placeholder="Africa/Lagos"></label>
+        <label><span data-i18n="country"></span><select name="country" id="countrySelect"></select></label>
+        <label><span data-i18n="language"></span><select name="language" id="languageSelect"></select></label>
       </div>
-      <label class="check"><input name="emailReminders" type="checkbox"> Daily email digest of due items</label>
-      <button type="button" class="btn" id="notifyBtn">Allow notifications on this device</button>
-      <div class="actions">
-        <button type="button" class="btn" data-close>Close</button>
-        <button type="submit" class="btn primary">Save settings</button>
+      <div class="row">
+        <label><span data-i18n="homeCurrency"></span><input name="homeCurrency" maxlength="3" list="currencyList"></label>
+        <label><span data-i18n="timeZone"></span><input name="timeZone" maxlength="60" list="tzList"></label>
       </div>
-      <hr>
-      <p class="small"><a href="privacy.html">Privacy policy</a> · <a href="delete-account.html">Account deletion</a></p>
+      <datalist id="tzList"></datalist>
+      <label><span data-i18n="dateFormat"></span>
+        <select name="dateFormat">
+          <option value="auto" data-i18n="dfAuto"></option>
+          <option value="DMY" data-i18n="dfDMY"></option>
+          <option value="MDY" data-i18n="dfMDY"></option>
+          <option value="YMD" data-i18n="dfYMD"></option>
+        </select>
+      </label>
+
+      <h3 data-i18n="rates"></h3>
+      <p class="small muted" id="ratesInfo"></p>
+      <button type="button" class="btn" id="refreshRatesBtn" data-i18n="refreshRates"></button>
+      <p class="small muted" data-i18n="myRatesHelp"></p>
+      <div id="rateOverrides"></div>
+
+      <h3 data-i18n="reminders"></h3>
+      <label class="check"><input name="emailReminders" type="checkbox"> <span data-i18n="emailDigest"></span></label>
+      <p class="small muted" id="pushInfo"></p>
       <div class="actions wrap">
-        <button type="button" class="btn" id="signOutBtn">Sign out</button>
-        <button type="button" class="btn danger" id="deleteAccountBtn">Delete my account and data</button>
+        <button type="button" class="btn" id="pushBtn" data-i18n="pushEnable"></button>
+        <button type="button" class="btn" id="pushTestBtn" data-i18n="pushTest"></button>
+      </div>
+
+      <h3 data-i18n="security"></h3>
+      <p class="small muted" id="lockInfo"></p>
+      <div class="actions wrap">
+        <button type="button" class="btn" id="lockSetBtn"></button>
+        <button type="button" class="btn" id="lockRemoveBtn" data-i18n="lockRemove"></button>
+      </div>
+
+      <h3 data-i18n="data"></h3>
+      <div class="actions wrap">
+        <button type="button" class="btn" id="csvBtn" data-i18n="exportCsv"></button>
+        <button type="button" class="btn" id="icsAllBtn" data-i18n="exportIcs"></button>
+      </div>
+
+      <div class="actions sticky-actions">
+        <button type="button" class="btn" data-close data-i18n="close"></button>
+        <button type="submit" class="btn primary" data-i18n="saveSettings"></button>
+      </div>
+
+      <h3 data-i18n="account"></h3>
+      <p class="small"><a href="privacy.html" data-i18n="privacy"></a> · <a href="delete-account.html" data-i18n="deletion"></a></p>
+      <div class="actions wrap">
+        <button type="button" class="btn" id="signOutBtn" data-i18n="signOut"></button>
+        <button type="button" class="btn danger" id="deleteAccountBtn" data-i18n="deleteAccount"></button>
       </div>
       <p class="small muted" id="versionInfo"></p>
     </form>
   </dialog>
 
-  <div id="toast" class="toast hidden" role="status"></div>
+  <!-- PIN entry (set / confirm) -->
+  <dialog id="pinDialog" class="sheet narrow">
+    <form id="pinForm" method="dialog">
+      <h2 id="pinTitle"></h2>
+      <input id="pinInput" type="password" inputmode="numeric" autocomplete="off" maxlength="6" pattern="\d*" class="pin">
+      <p id="pinError" class="error hidden"></p>
+      <div class="actions">
+        <button type="button" class="btn" data-close data-i18n="cancel"></button>
+        <button type="submit" class="btn primary" data-i18n="save"></button>
+      </div>
+    </form>
+  </dialog>
 
+  <!-- Lock screen -->
+  <div id="lockScreen" class="lock hidden">
+    <form id="unlockForm" class="lock-box">
+      <img src="icons/icon-192.png" alt="" width="64" height="64">
+      <h2 data-i18n="locked"></h2>
+      <input id="unlockInput" type="password" inputmode="numeric" autocomplete="off" maxlength="6" class="pin" data-i18n-ph="enterPin">
+      <p id="unlockError" class="error hidden"></p>
+      <button type="submit" class="btn primary big" data-i18n="unlock"></button>
+      <p><a href="#" id="forgotPin" class="small" data-i18n="forgotPin"></a></p>
+    </form>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status"></div>
   <script type="module" src="js/app.js"></script>
 </body>
 </html>

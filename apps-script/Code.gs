@@ -1,8 +1,11 @@
 /**
- * RenewWise - daily reminder digest (Google Apps Script)
+ * RenewWise - daily reminder digest (Google Apps Script) - version 2.0
  *
- * Runs every morning, reads your RenewWise items from Firestore and emails a digest
- * of anything overdue, due today or coming up. Optional Telegram message too.
+ * Runs every morning, reads RenewWise items from Firestore and sends a digest of anything
+ * overdue, due today or coming up:
+ *   - push notification to every device a user turned push on for (free, any number of users)
+ *   - email to the owner (or to everyone if SEND_TO_ALL_USERS is "true")
+ *   - optional Telegram message to the owner
  *
  * Set these in Apps Script > Project Settings > Script Properties:
  *   PROJECT_ID            (required) your Firebase project ID, e.g. renewwise-12345
@@ -59,10 +62,12 @@ function runDigest_(opts) {
   var users = listUsers_(projectId);
   var summary = { usersChecked: users.length, emailsSent: 0, itemsIncluded: 0 };
 
+  summary.pushesSent = 0;
   users.forEach(function (u) {
     var isOwner = u.data.plan === 'owner';
-    if (!isOwner && !sendToAll) return;
-    if (u.data.emailReminders === false && !opts.test) return;
+    var wantsEmail = (isOwner || sendToAll) && !!u.data.email && (u.data.emailReminders !== false || opts.test);
+    var devices = listDevices_(projectId, u.id);
+    if (!wantsEmail && !devices.length && !isOwner) return;
 
     var tz = u.data.timeZone || DEFAULT_TZ;
     var today = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
@@ -85,7 +90,7 @@ function runDigest_(opts) {
     var subject = 'RenewWise: ' + items.length + ' renewal' + (items.length === 1 ? '' : 's') + ' need attention' +
       (groups.overdue.length ? ' (' + groups.overdue.length + ' overdue)' : '');
 
-    if (u.data.email) {
+    if (wantsEmail) {
       MailApp.sendEmail({
         to: u.data.email,
         subject: subject,
@@ -96,6 +101,11 @@ function runDigest_(opts) {
       summary.emailsSent++;
     }
     if (isOwner) sendTelegram_(buildText_(groups, today, appUrl));
+
+    var push = buildPush_(groups, items.length, u.data.language);
+    devices.forEach(function (dev) {
+      if (sendPush_(projectId, u.id, dev, push.title, push.body, appUrl)) summary.pushesSent++;
+    });
 
     if (!opts.test) {
       items.forEach(function (it) { markNotified_(projectId, u.id, it.id, today); });
@@ -252,6 +262,52 @@ function buildText_(groups, today, appUrl) {
   });
   if (appUrl) lines.push('', appUrl);
   return lines.join('\n');
+}
+
+// ---------- Push notifications (Firebase Cloud Messaging) ----------
+
+function listDevices_(projectId, uid) {
+  try {
+    var res = request_(projectId, base_(projectId) + '/users/' + uid + '/devices?pageSize=50', 'get');
+    return (res.documents || []).map(function (d) { return { id: idFromName_(d.name), data: decodeFields_(d.fields) }; })
+      .filter(function (d) { return d.data.token; });
+  } catch (e) {
+    Logger.log('Could not list devices for ' + uid + ': ' + e.message);
+    return [];
+  }
+}
+
+function buildPush_(groups, total, lang) {
+  var fr = lang === 'fr';
+  var title = fr ? total + ' renouvellement(s) à traiter' : total + ' renewal' + (total === 1 ? '' : 's') + ' need attention';
+  var names = groups.overdue.concat(groups.today, groups.soon).slice(0, 3).map(function (it) { return it.data.name; });
+  var parts = [];
+  if (groups.overdue.length) parts.push((fr ? 'En retard : ' : 'Overdue: ') + groups.overdue.length);
+  if (groups.today.length) parts.push((fr ? "Aujourd'hui : " : 'Today: ') + groups.today.length);
+  if (groups.soon.length) parts.push((fr ? 'Bientôt : ' : 'Coming up: ') + groups.soon.length);
+  return { title: title, body: parts.join(' · ') + (names.length ? '\n' + names.join(', ') : '') };
+}
+
+// Sends one push. Removes the device record if Google says the token is no longer valid.
+function sendPush_(projectId, uid, dev, title, body, appUrl) {
+  var res = UrlFetchApp.fetch('https://fcm.googleapis.com/v1/projects/' + projectId + '/messages:send', {
+    method: 'post', muteHttpExceptions: true, contentType: 'application/json',
+    headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken(), 'X-Goog-User-Project': projectId },
+    payload: JSON.stringify({ message: {
+      token: dev.data.token,
+      webpush: { headers: { Urgency: 'high', TTL: '86400' }, data: { title: title, body: body, url: appUrl || './' } }
+    } })
+  });
+  var code = res.getResponseCode();
+  if (code === 200) return true;
+  var text = res.getContentText();
+  if (code === 404 || text.indexOf('UNREGISTERED') >= 0 || (code === 400 && text.indexOf('registration token') >= 0)) {
+    try { request_(projectId, base_(projectId) + '/users/' + uid + '/devices/' + dev.id, 'delete'); } catch (e) {}
+    Logger.log('Removed expired device ' + dev.id);
+  } else {
+    Logger.log('Push failed (' + code + '): ' + text.slice(0, 300));
+  }
+  return false;
 }
 
 // ---------- Telegram (optional) ----------

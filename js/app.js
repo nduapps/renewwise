@@ -1,4 +1,4 @@
-// app.js - the screens and buttons. Talks to auth.js, db.js, notify.js and dates.js only.
+// app.js - screens and buttons. Talks to the other modules only.
 import { configMissing } from "./firebase-init.js";
 import { watchUser, signIn, signOutUser, deleteAuthAccount } from "./auth.js";
 import {
@@ -12,24 +12,27 @@ import {
   CYCLES, defaultLeadDays, todayISO, nextDueDate, remindOnFor, isValidISO, bucketFor,
   humanDays, displayDate, occurrencesInNextYear, addMonths
 } from "./dates.js";
+import { t, setLang, getLang, applyI18n, detectLang, LANGS } from "./i18n.js";
+import { COUNTRIES, countryByName, templatesFor, CURRENCIES } from "./presets.js";
+import { loadRates, cachedRates, toHome, homePerUnit } from "./currency.js";
+import { buildIcs, buildCsv, googleCalendarUrl, download } from "./files.js";
+import { lockEnabled, setPin, removePin, checkPin, validPin, watchBackground } from "./lock.js";
+import { enablePush, pushEnabledHere, pushSupported, pushKeyMissing, testNotification } from "./push.js";
 
-const APP_VERSION = "1.0.0";
+const APP_VERSION = "2.0.0";
 
 const CATEGORIES = {
-  "Professional": "🎓", "Vehicle": "🚗", "Tech/Domains": "🌐", "Software": "💻",
-  "Utilities": "💡", "Dues/Society": "🤝", "Personal": "👤", "Other": "📌"
+  "Professional": ["🎓", "catProfessional"], "Vehicle": ["🚗", "catVehicle"], "Tech/Domains": ["🌐", "catTech"],
+  "Software": ["💻", "catSoftware"], "Utilities": ["💡", "catUtilities"], "Dues/Society": ["🤝", "catDues"],
+  "Personal": ["👤", "catPersonal"], "Other": ["📌", "catOther"]
 };
-const GROUPS = [
-  { key: "overdue", label: "Overdue" },
-  { key: "week", label: "Due this week" },
-  { key: "month", label: "Due this month" },
-  { key: "later", label: "Later" }
-];
+const CYCLE_KEYS = { weekly: "cyWeekly", monthly: "cyMonthly", quarterly: "cyQuarterly", annual: "cyAnnual", months: "cyMonths", years: "cyYears", oneoff: "cyOneoff" };
+const GROUPS = [["overdue", "grpOverdue"], ["week", "grpWeek"], ["month", "grpMonth"], ["later", "grpLater"]];
 
 const $ = id => document.getElementById(id);
 const state = {
-  user: null, profile: null, items: [], pending: 0, fromCache: false,
-  unsubs: [], current: null, editingId: null, paymentsUnsub: null
+  user: null, profile: null, items: [], pending: 0, unsubs: [], current: null, editingId: null,
+  paymentsUnsub: null, rates: null, locked: false, renewMode: "renew", pinStep: null, pinFirst: ""
 };
 
 // ---------- helpers ----------
@@ -37,39 +40,35 @@ function esc(s) {
   return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 function toast(msg, ms = 2600) {
-  const t = $("toast"); t.textContent = msg; t.classList.remove("hidden");
-  clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.add("hidden"), ms);
+  const el = $("toast"); el.textContent = msg; el.classList.remove("hidden");
+  clearTimeout(toast._t); toast._t = setTimeout(() => el.classList.add("hidden"), ms);
 }
-function tz() { return (state.profile && state.profile.timeZone) || APP_DEFAULTS.timeZone; }
+const P = () => state.profile || {};
+function tz() { return P().timeZone || APP_DEFAULTS.timeZone; }
+function home() { return P().homeCurrency || APP_DEFAULTS.homeCurrency; }
 function today() { return todayISO(tz()); }
+function locale() { return getLang() === "fr" ? "fr-FR" : "en-GB"; }
+function fmtDate(iso) { return displayDate(iso, locale(), P().dateFormat || "auto"); }
 function money(amount, currency) {
   try {
-    return new Intl.NumberFormat("en-GB", { style: "currency", currency: currency || "NGN", maximumFractionDigits: 2 }).format(amount || 0);
+    return new Intl.NumberFormat(locale(), { style: "currency", currency: currency || "NGN", maximumFractionDigits: 2 }).format(amount || 0);
   } catch (e) { return (currency || "") + " " + Number(amount || 0).toFixed(2); }
 }
-// Blocks anything that looks like a payment card number (13-19 digits).
-function looksLikeCardNumber(text) {
-  const digits = String(text || "").replace(/[\s-]/g, "");
-  return /\d{13,19}/.test(digits);
-}
+function looksLikeCardNumber(text) { return /\d{13,19}/.test(String(text || "").replace(/[\s-]/g, "")); }
 function cycleLabel(item) {
-  if (item.cycle === "months") return "Every " + item.everyN + " month" + (item.everyN > 1 ? "s" : "");
-  if (item.cycle === "years") return "Every " + item.everyN + " year" + (item.everyN > 1 ? "s" : "");
-  return (CYCLES[item.cycle] || {}).label || item.cycle;
+  const n = item.everyN || 1;
+  if (item.cycle === "months") return n > 1 ? t("everyNMonths", { n }) : t("every1Month");
+  if (item.cycle === "years") return n > 1 ? t("everyNYears", { n }) : t("every1Year");
+  return t(CYCLE_KEYS[item.cycle] || "cyAnnual");
 }
+function catIcon(c) { return (CATEGORIES[c] || CATEGORIES.Other)[0]; }
+function catName(c) { return t((CATEGORIES[c] || CATEGORIES.Other)[1]); }
+function inHome(amount, cur) { return toHome(amount, cur, home(), state.rates && state.rates.rates, P().rateOverrides); }
 
 // ---------- dialogs + back button ----------
-// Each open dialog adds a history entry, so the phone's back button closes it instead of leaving the app.
 let closingFromHistory = false;
-function openDialog(d) {
-  if (d.open) return;
-  d.showModal();
-  history.pushState({ rwDialog: d.id }, "");
-}
-function closeDialog(d) {
-  if (!d.open) return;
-  d.close();
-}
+function openDialog(d) { if (d.open) return; d.showModal(); history.pushState({ rwDialog: d.id }, ""); }
+function closeDialog(d) { if (d.open) d.close(); }
 document.querySelectorAll("dialog").forEach(d => {
   d.addEventListener("close", () => {
     if (!closingFromHistory && history.state && history.state.rwDialog === d.id) history.back();
@@ -79,122 +78,177 @@ document.querySelectorAll("dialog").forEach(d => {
 });
 window.addEventListener("popstate", () => {
   const open = [...document.querySelectorAll("dialog[open]")];
-  if (open.length) {
-    closingFromHistory = true;
-    open[open.length - 1].close();
-    closingFromHistory = false;
-  }
+  if (open.length) { closingFromHistory = true; open[open.length - 1].close(); closingFromHistory = false; }
 });
+
+// ---------- language ----------
+function fillStaticLists() {
+  const sel = (el, opts, withAll) => {
+    const v = el.value;
+    el.innerHTML = (withAll ? `<option value="all">${esc(t("allCategories"))}</option>` : "") +
+      opts.map(([val, label]) => `<option value="${esc(val)}">${esc(label)}</option>`).join("");
+    if (v) el.value = v;
+  };
+  sel($("categorySelect"), Object.keys(CATEGORIES).map(c => [c, catIcon(c) + " " + catName(c)]));
+  sel($("categoryFilter"), Object.keys(CATEGORIES).map(c => [c, catName(c)]), true);
+  if (!$("categoryFilter").value) $("categoryFilter").value = "all";
+  sel($("cycleSelect"), Object.keys(CYCLES).map(k => [k, t(CYCLE_KEYS[k])]));
+  sel($("countrySelect"), [...COUNTRIES.map(c => [c.name, c.name]), ["Other", t("otherCountry")]]);
+  sel($("languageSelect"), Object.keys(LANGS).map(k => [k, LANGS[k].langName]));
+  $("currencyList").innerHTML = CURRENCIES.map(c => `<option value="${c}">`).join("");
+  try {
+    const zones = Intl.supportedValuesOf ? Intl.supportedValuesOf("timeZone") : [];
+    $("tzList").innerHTML = zones.map(z => `<option value="${esc(z)}">`).join("");
+  } catch (e) {}
+}
+function applyLanguage(code) {
+  setLang(code);
+  applyI18n();
+  fillStaticLists();
+  updateSync();
+  render();
+}
+document.querySelectorAll("[data-lang]").forEach(a => a.addEventListener("click", e => {
+  e.preventDefault(); try { localStorage.setItem("rw-lang", a.dataset.lang); } catch (err) {} applyLanguage(a.dataset.lang);
+}));
 
 // ---------- sync indicator ----------
 function updateSync() {
   const el = $("syncStatus");
   el.classList.remove("online", "offline");
-  if (!navigator.onLine) {
-    el.textContent = state.pending ? "Offline · " + state.pending + " to sync" : "Offline";
-    el.classList.add("offline");
-  } else if (state.pending) {
-    el.textContent = "Syncing " + state.pending + "…";
-  } else {
-    el.textContent = "Synced";
-    el.classList.add("online");
-  }
+  if (configMissing) { el.textContent = t("setupShort"); return; }
+  if (!navigator.onLine) { el.textContent = state.pending ? t("offlinePending", { n: state.pending }) : t("offline"); el.classList.add("offline"); }
+  else if (state.pending) el.textContent = t("syncing", { n: state.pending });
+  else { el.textContent = t("synced"); el.classList.add("online"); }
 }
-window.addEventListener("online", updateSync);
+window.addEventListener("online", () => { updateSync(); refreshRates(false); });
 window.addEventListener("offline", updateSync);
-window.addEventListener("rw-write-error", e => toast("Could not save: " + e.detail, 5000));
+window.addEventListener("rw-write-error", e => toast(t("couldNotSave", { msg: e.detail }), 5000));
+
+// ---------- exchange rates ----------
+async function refreshRates(force) {
+  if (!state.user) return;
+  const data = await loadRates(home(), force);
+  if (data) state.rates = data;
+  render();
+  if (force) toast(data && Date.now() - data.time < 60000 ? t("ratesUpdated") : t("ratesFailed"));
+  if ($("settingsDialog").open) fillRatesSection();
+}
 
 // ---------- rendering ----------
-function fillSelect(sel, options, withAll) {
-  sel.innerHTML = (withAll ? '<option value="all">All categories</option>' : "") +
-    options.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join("");
-}
-
 function render() {
-  const t = today();
+  if (!state.user) return;
+  const td = today();
   const search = $("searchBox").value.trim().toLowerCase();
-  const cat = $("categoryFilter").value;
+  const cat = $("categoryFilter").value || "all";
   const status = $("statusFilter").value;
-
   const active = state.items.filter(i => (i.status || "active") === "active");
+
+  // Summary: per-currency totals plus one converted total in the home currency
+  const per = {}; let homeTotal = 0, unknown = false;
+  active.forEach(i => {
+    const amt = occurrencesInNextYear(i, td) * (Number(i.cost) || 0);
+    if (!amt) return;
+    per[i.currency] = (per[i.currency] || 0) + amt;
+    const h = inHome(amt, i.currency);
+    if (h === null) unknown = true; else homeTotal += h;
+  });
+  const curs = Object.keys(per);
+  if (!curs.length) { $("yearTotal").textContent = money(0, home()); $("yearBreakdown").textContent = ""; }
+  else if (curs.length === 1 && curs[0] === home()) { $("yearTotal").textContent = money(per[home()], home()); $("yearBreakdown").textContent = ""; }
+  else {
+    $("yearTotal").textContent = unknown ? curs.map(c => money(per[c], c)).join(" + ") : "≈ " + money(homeTotal, home());
+    $("yearBreakdown").textContent = unknown ? "" : curs.map(c => money(per[c], c)).join(" + ");
+  }
+  $("countOverdue").textContent = active.filter(i => bucketFor(i.dueDate, td) === "overdue").length;
+  $("countWeek").textContent = active.filter(i => bucketFor(i.dueDate, td) === "week").length;
+  $("countTrials").textContent = active.filter(i => i.isTrial).length;
+  $("countActive").textContent = active.length;
+
   let list = state.items.filter(i => status === "all" || (i.status || "active") === status);
   if (cat !== "all") list = list.filter(i => i.category === cat);
   if (search) list = list.filter(i => [i.name, i.provider, i.notes, i.category].join(" ").toLowerCase().includes(search));
 
-  // Summary
-  const totals = {};
-  active.forEach(i => {
-    const n = occurrencesInNextYear(i, t);
-    totals[i.currency] = (totals[i.currency] || 0) + n * (Number(i.cost) || 0);
-  });
-  const parts = Object.entries(totals).filter(([, v]) => v > 0).map(([c, v]) => money(v, c));
-  $("yearTotals").textContent = parts.length ? parts.join(" + ") : money(0, (state.profile && state.profile.homeCurrency) || APP_DEFAULTS.homeCurrency);
-  $("countOverdue").textContent = active.filter(i => bucketFor(i.dueDate, t) === "overdue").length;
-  $("countWeek").textContent = active.filter(i => bucketFor(i.dueDate, t) === "week").length;
-  $("countActive").textContent = active.length;
-
-  // Lists
   const wrap = $("lists");
   if (!list.length) {
     wrap.innerHTML = "";
-    $("emptyState").innerHTML = state.items.length
-      ? '<p class="muted">Nothing matches these filters.</p>'
-      : '<p>No items yet.</p><p class="muted">Tap <strong>+</strong> to add your first licence, subscription or renewal.</p>';
+    $("emptyState").innerHTML = state.items.length ? `<p class="muted">${esc(t("noMatch"))}</p>`
+      : `<p>${esc(t("emptyTitle"))}</p><p class="muted">${esc(t("emptyText"))}</p>`;
     $("emptyState").classList.remove("hidden");
     return;
   }
   $("emptyState").classList.add("hidden");
 
   const groups = {};
-  if (status === "active") {
-    list.forEach(i => { (groups[bucketFor(i.dueDate, t)] ||= []).push(i); });
-  } else {
-    groups.all = list;
-  }
-  const groupDefs = status === "active" ? GROUPS : [{ key: "all", label: status === "all" ? "All items" : status[0].toUpperCase() + status.slice(1) }];
-  wrap.innerHTML = groupDefs.filter(g => groups[g.key] && groups[g.key].length).map(g => `
-    <section class="group ${g.key}">
-      <h2>${esc(g.label)} (${groups[g.key].length})</h2>
-      ${groups[g.key].map(i => {
-        const b = (i.status || "active") === "active" ? bucketFor(i.dueDate, t) : "";
+  let defs;
+  if (status === "active") { list.forEach(i => { (groups[bucketFor(i.dueDate, td)] ||= []).push(i); }); defs = GROUPS; }
+  else { groups.all = list; defs = [["all", status === "all" ? "grpAll" : (status === "archived" ? "statusArchived" : "statusCancelled")]]; }
+
+  wrap.innerHTML = defs.filter(([k]) => groups[k] && groups[k].length).map(([k, label]) => `
+    <section class="group ${k}">
+      <h2>${esc(t(label))} (${groups[k].length})</h2>
+      ${groups[k].map(i => {
+        const isActive = (i.status || "active") === "active";
+        const b = isActive ? bucketFor(i.dueDate, td) : "";
+        const statusText = isActive ? humanDays(i.dueDate, td, t) : t(i.status === "archived" ? "archived" : "markedCancelled");
         return `<button class="item ${b}" data-id="${esc(i.id)}">
-          <span class="ico">${CATEGORIES[i.category] || "📌"}</span>
+          <span class="ico">${catIcon(i.category)}</span>
           <span class="main">
-            <span class="name">${esc(i.name)}${i._pending ? '<span class="pending-dot" title="Waiting to sync"></span>' : ""}</span>
-            <span class="meta">${esc(i.provider ? i.provider + " · " : "")}${esc(cycleLabel(i))}${i.autoRenew ? " · auto" : ""}</span>
+            <span class="name">${esc(i.name)}${i.isTrial ? `<span class="badge">${esc(t("trialBadge"))}</span>` : ""}${i._pending ? '<span class="pending-dot"></span>' : ""}</span>
+            <span class="meta">${esc(i.provider ? i.provider + " · " : "")}${esc(cycleLabel(i))}${i.autoRenew ? " · " + esc(t("auto")) : ""}</span>
           </span>
           <span class="right">
-            <span class="days">${(i.status || "active") === "active" ? esc(humanDays(i.dueDate, t)) : esc(i.status)}</span><br>
-            <span class="cost">${esc(displayDate(i.dueDate))} · ${esc(money(i.cost, i.currency))}</span>
+            <span class="days">${esc(statusText)}</span><br>
+            <span class="cost">${esc(fmtDate(i.dueDate))} · ${esc(money(i.cost, i.currency))}</span>
           </span>
         </button>`;
       }).join("")}
     </section>`).join("");
 }
 
-$("lists").addEventListener("click", e => {
-  const btn = e.target.closest(".item");
-  if (btn) openDetail(btn.dataset.id);
-});
+$("lists").addEventListener("click", e => { const b = e.target.closest(".item"); if (b) openDetail(b.dataset.id); });
 ["searchBox", "categoryFilter", "statusFilter"].forEach(id => $(id).addEventListener("input", render));
 
 // ---------- item form ----------
 const form = $("itemForm");
-fillSelect($("categorySelect"), Object.keys(CATEGORIES).map(c => [c, CATEGORIES[c] + " " + c]));
-fillSelect($("categoryFilter"), Object.keys(CATEGORIES).map(c => [c, c]), true);
-fillSelect($("cycleSelect"), Object.entries(CYCLES).map(([k, v]) => [k, v.label]));
+let templates = [];
+
+function fillTemplates() {
+  const { local, services } = templatesFor(P().country || APP_DEFAULTS.country);
+  templates = [...local, ...services];
+  const opt = (tp, idx) => `<option value="${idx}">${esc(tp.name)}</option>`;
+  $("templateSelect").innerHTML = `<option value="">${esc(t("templateNone"))}</option>` +
+    `<optgroup label="${esc(t("templateCountry", { country: P().country || APP_DEFAULTS.country }))}">${local.map((tp, i) => opt(tp, i)).join("")}</optgroup>` +
+    `<optgroup label="${esc(t("templateGlobal"))}">${services.map((tp, i) => opt(tp, local.length + i)).join("")}</optgroup>`;
+}
+$("templateSelect").addEventListener("change", () => {
+  const tp = templates[Number($("templateSelect").value)];
+  if (!tp) return;
+  form.name.value = tp.name;
+  form.category.value = tp.category || "Other";
+  form.provider.value = tp.provider || "";
+  form.cycle.value = tp.cycle || "annual";
+  form.everyN.value = tp.everyN || 1;
+  form.leadDays.value = tp.leadDays ?? defaultLeadDays(tp.cycle, tp.everyN);
+  form.leadDays.dataset.touched = "1";
+  form.currency.value = tp.currency || home();
+  form.cancelUrl.value = tp.cancelUrl || "";
+  updateFormHelpers(false);
+  form.dueDate.focus();
+});
 
 function updateFormHelpers(resetLead) {
-  const cycle = form.cycle.value;
+  const cycle = form.cycle.value, trial = form.isTrial.checked;
   $("everyNWrap").classList.toggle("hidden", !(cycle === "months" || cycle === "years"));
-  if (resetLead && !form.leadDays.dataset.touched) form.leadDays.value = defaultLeadDays(cycle, form.everyN.value);
+  $("costLabel").textContent = t(trial ? "costAfterTrial" : "cost");
+  $("dueLabel").textContent = t(trial ? "trialEnds" : "dueDate");
+  if (resetLead && !form.leadDays.dataset.touched) form.leadDays.value = defaultLeadDays(cycle, form.everyN.value, trial);
   const due = form.dueDate.value;
-  $("remindPreview").textContent = isValidISO(due)
-    ? "Reminder starts on " + displayDate(remindOnFor(due, form.leadDays.value)) + "."
-    : "";
+  $("remindPreview").textContent = isValidISO(due) ? t("remindPreview", { date: fmtDate(remindOnFor(due, form.leadDays.value)) }) : "";
 }
 form.cycle.addEventListener("change", () => updateFormHelpers(true));
 form.everyN.addEventListener("input", () => updateFormHelpers(true));
+form.isTrial.addEventListener("change", () => { delete form.leadDays.dataset.touched; updateFormHelpers(true); });
 form.dueDate.addEventListener("input", () => updateFormHelpers(false));
 form.leadDays.addEventListener("input", () => { form.leadDays.dataset.touched = "1"; updateFormHelpers(false); });
 
@@ -203,14 +257,16 @@ function openItemForm(item) {
   delete form.leadDays.dataset.touched;
   $("formError").classList.add("hidden");
   state.editingId = item ? item.id : null;
-  $("itemFormTitle").textContent = item ? "Edit item" : "Add item";
-  const home = (state.profile && state.profile.homeCurrency) || APP_DEFAULTS.homeCurrency;
-  const v = item || { category: "Professional", cycle: "annual", everyN: 1, currency: home, cost: 0, dueDate: "", leadDays: 7 };
+  $("itemFormTitle").textContent = t(item ? "editItem" : "addItem");
+  $("templateWrap").classList.toggle("hidden", !!item);
+  fillTemplates();
+  const v = item || { category: "Professional", cycle: "annual", everyN: 1, currency: home(), cost: 0, dueDate: "", leadDays: 7 };
   form.name.value = v.name || "";
   form.category.value = v.category || "Other";
   form.provider.value = v.provider || "";
+  form.isTrial.checked = !!v.isTrial;
   form.cost.value = v.cost ?? 0;
-  form.currency.value = v.currency || home;
+  form.currency.value = v.currency || home();
   form.cycle.value = v.cycle || "annual";
   form.everyN.value = v.everyN || 1;
   form.dueDate.value = v.dueDate || "";
@@ -218,6 +274,7 @@ function openItemForm(item) {
   if (item) form.leadDays.dataset.touched = "1";
   form.autoRenew.checked = !!v.autoRenew;
   form.paidVia.value = v.paidVia || "";
+  form.cancelUrl.value = v.cancelUrl || "";
   form.notes.value = v.notes || "";
   updateFormHelpers(false);
   openDialog($("itemDialog"));
@@ -229,23 +286,23 @@ form.addEventListener("submit", e => {
   const err = msg => { $("formError").textContent = msg; $("formError").classList.remove("hidden"); };
   const data = Object.fromEntries(new FormData(form).entries());
   data.autoRenew = form.autoRenew.checked;
-  if (!data.name.trim()) return err("Please enter a name.");
-  if (!isValidISO(data.dueDate)) return err("Please choose the next due or expiry date.");
-  if (!/^[A-Za-z]{3}$/.test(data.currency || "")) return err("Currency must be a 3-letter code, e.g. NGN or USD.");
-  if (looksLikeCardNumber(data.paidVia) || looksLikeCardNumber(data.notes)) {
-    return err("That looks like a card or account number. Please do not store it here; write something like 'GTB card' instead.");
-  }
+  data.isTrial = form.isTrial.checked;
+  data.currency = (data.currency || "").toUpperCase();
+  if (!data.name.trim()) return err(t("errName"));
+  if (!isValidISO(data.dueDate)) return err(t("errDate"));
+  if (!/^[A-Z]{3}$/.test(data.currency)) return err(t("errCurrency"));
+  if (looksLikeCardNumber(data.paidVia) || looksLikeCardNumber(data.notes)) return err(t("errCard"));
+  if (data.cancelUrl && !/^https:\/\/\S+$/i.test(data.cancelUrl.trim())) return err(t("errUrl"));
   const existing = state.editingId ? state.items.find(i => i.id === state.editingId) : null;
   if (existing && existing.dueDate !== data.dueDate) data.anchorDay = Number(data.dueDate.slice(8, 10));
   else if (existing) data.anchorDay = existing.anchorDay;
   if (existing) data.status = existing.status;
-  const id = saveItem(state.user.uid, data, state.editingId);
+  data.today = today();
+  const id = saveItem(state.user.uid, data, state.editingId, existing);
   scheduleForItem({ id, ...data, remindOn: remindOnFor(data.dueDate, data.leadDays) });
   closeDialog($("itemDialog"));
-  if (existing && state.current && state.current.id === existing.id) closeDialog($("detailDialog"));
-  toast(navigator.onLine ? "Saved" : "Saved on this phone. Will sync when online.");
+  toast(navigator.onLine ? t("saved") : t("savedOffline"));
 });
-
 $("addBtn").addEventListener("click", () => openItemForm(null));
 
 // ---------- detail ----------
@@ -253,140 +310,260 @@ function openDetail(id) {
   const i = state.items.find(x => x.id === id);
   if (!i) return;
   state.current = i;
-  const t = today();
+  const td = today();
+  const h = i.currency !== home() ? inHome(i.cost, i.currency) : null;
   $("detailBody").innerHTML = `
-    <div class="detail-head"><span class="ico">${CATEGORIES[i.category] || "📌"}</span>
-      <div><h2 style="margin:0">${esc(i.name)}</h2><div class="muted small">${esc(i.category)}${i.provider ? " · " + esc(i.provider) : ""}</div></div></div>
+    <div class="detail-head"><span class="ico">${catIcon(i.category)}</span>
+      <div><h2 style="margin:0">${esc(i.name)}${i.isTrial ? `<span class="badge">${esc(t("trialBadge"))}</span>` : ""}</h2>
+      <div class="muted small">${esc(catName(i.category))}${i.provider ? " · " + esc(i.provider) : ""}</div></div></div>
     <dl class="kv">
-      <dt>Status</dt><dd>${esc(i.status || "active")}</dd>
-      <dt>Due</dt><dd>${esc(displayDate(i.dueDate))} (${esc(humanDays(i.dueDate, t))})</dd>
-      <dt>Reminder</dt><dd>${esc(i.leadDays)} day(s) before · from ${esc(displayDate(i.remindOn))}</dd>
-      <dt>Cycle</dt><dd>${esc(cycleLabel(i))}</dd>
-      <dt>Cost</dt><dd>${esc(money(i.cost, i.currency))}</dd>
-      <dt>Auto-renew</dt><dd>${i.autoRenew ? "Yes" : "No"}</dd>
-      ${i.paidVia ? `<dt>Paid via</dt><dd>${esc(i.paidVia)}</dd>` : ""}
-      ${i.notes ? `<dt>Notes</dt><dd>${esc(i.notes)}</dd>` : ""}
+      <dt>${esc(t("status"))}</dt><dd>${esc(t(i.status === "archived" ? "statusArchived" : i.status === "cancelled" ? "statusCancelled" : "statusActive"))}</dd>
+      <dt>${esc(t("due"))}</dt><dd>${esc(fmtDate(i.dueDate))} (${esc(humanDays(i.dueDate, td, t))})</dd>
+      ${i.isTrial ? `<dt>${esc(t("trialLbl"))}</dt><dd>${esc(t("trialText", { date: fmtDate(i.dueDate), price: money(i.cost, i.currency) }))}</dd>` : ""}
+      <dt>${esc(t("reminder"))}</dt><dd>${esc(t("reminderText", { days: i.leadDays, date: fmtDate(i.remindOn) }))}</dd>
+      <dt>${esc(t("cycleLbl"))}</dt><dd>${esc(cycleLabel(i))}</dd>
+      <dt>${esc(t("costLbl"))}</dt><dd>${esc(money(i.cost, i.currency))}${h !== null && h !== undefined ? " (" + esc(t("inHome", { amount: money(h, home()) })) + ")" : ""}</dd>
+      <dt>${esc(t("autoRenewLbl"))}</dt><dd>${esc(t(i.autoRenew ? "yes" : "no"))}</dd>
+      ${i.paidVia ? `<dt>${esc(t("paidVia"))}</dt><dd>${esc(i.paidVia)}</dd>` : ""}
+      ${i.notes ? `<dt>${esc(t("notes"))}</dt><dd>${esc(i.notes)}</dd>` : ""}
     </dl>`;
-  $("archiveBtn").textContent = i.status === "archived" ? "Restore" : "Archive";
-  $("cancelItemBtn").textContent = i.status === "cancelled" ? "Restore" : "Cancel item";
-  $("paymentList").innerHTML = '<li class="muted">Loading…</li>';
+  const isTrialActive = i.isTrial && (i.status || "active") === "active";
+  $("renewBtn").textContent = t(isTrialActive ? "keepPaying" : "renewed");
+  $("archiveBtn").textContent = t(i.status === "archived" ? "restore" : "archive");
+  $("cancelItemBtn").textContent = t(i.status === "cancelled" ? "restore" : (isTrialActive ? "cancelTrial" : "cancelItem"));
+  $("cancelLinkBtn").classList.toggle("hidden", !i.cancelUrl);
+  const ph = Array.isArray(i.priceHistory) ? i.priceHistory.slice().reverse() : [];
+  $("priceList").innerHTML = ph.length ? ph.map(p => `<li><span>${esc(p.date ? fmtDate(p.date) : "")}</span><strong>${esc(money(p.fromCost, p.fromCurrency))} → ${esc(money(p.toCost, p.toCurrency))}</strong></li>`).join("")
+    : `<li class="muted">${esc(t("noPriceChanges"))}</li>`;
+  $("paymentList").innerHTML = `<li class="muted">${esc(t("loading"))}</li>`;
   if (state.paymentsUnsub) state.paymentsUnsub();
   state.paymentsUnsub = watchPayments(state.user.uid, i.id, list => {
     $("paymentList").innerHTML = list.length
-      ? list.map(p => `<li><span>${esc(displayDate(p.date))}${p.note ? " · " + esc(p.note) : ""}</span><strong>${esc(money(p.amount, p.currency))}</strong></li>`).join("")
-      : '<li class="muted">No payments logged yet.</li>';
+      ? list.map(p => `<li><span>${esc(fmtDate(p.date))}${p.note ? " · " + esc(p.note) : ""}</span><strong>${esc(money(p.amount, p.currency))}</strong></li>`).join("")
+      : `<li class="muted">${esc(t("noPayments"))}</li>`;
   });
   openDialog($("detailDialog"));
 }
 
 $("editBtn").addEventListener("click", () => { const i = state.current; closeDialog($("detailDialog")); setTimeout(() => openItemForm(i), 60); });
+$("cancelLinkBtn").addEventListener("click", () => { if (state.current && state.current.cancelUrl) window.open(state.current.cancelUrl, "_blank", "noopener"); });
+$("icsBtn").addEventListener("click", () => {
+  const i = state.current;
+  download(i.name.replace(/[^\w\- ]+/g, "").trim().replace(/\s+/g, "-") + ".ics", buildIcs([i]), "text/calendar");
+  toast(t("exported"));
+});
+$("gcalBtn").addEventListener("click", () => window.open(googleCalendarUrl(state.current), "_blank", "noopener"));
 $("archiveBtn").addEventListener("click", () => {
-  const i = state.current; const next = i.status === "archived" ? "active" : "archived";
+  const i = state.current, next = i.status === "archived" ? "active" : "archived";
   setStatus(state.user.uid, i.id, next); if (next !== "active") cancelForItem(i.id);
-  closeDialog($("detailDialog")); toast(next === "archived" ? "Archived" : "Restored");
+  closeDialog($("detailDialog")); toast(t(next === "archived" ? "archived" : "restored"));
 });
 $("cancelItemBtn").addEventListener("click", () => {
-  const i = state.current; const next = i.status === "cancelled" ? "active" : "cancelled";
+  const i = state.current, next = i.status === "cancelled" ? "active" : "cancelled";
   setStatus(state.user.uid, i.id, next); if (next !== "active") cancelForItem(i.id);
-  closeDialog($("detailDialog")); toast(next === "cancelled" ? "Marked as cancelled" : "Restored");
+  closeDialog($("detailDialog")); toast(t(next === "cancelled" ? "markedCancelled" : "restored"));
 });
 $("deleteBtn").addEventListener("click", () => {
   const i = state.current;
-  if (!confirm("Delete \"" + i.name + "\" and its payment history? This cannot be undone.")) return;
+  if (!confirm(t("confirmDelete", { name: i.name }))) return;
   deleteItem(state.user.uid, i.id); cancelForItem(i.id);
-  closeDialog($("detailDialog")); toast("Deleted");
+  closeDialog($("detailDialog")); toast(t("deleted"));
 });
 
-// ---------- renew ----------
+// ---------- renew / keep trial ----------
 const renewForm = $("renewForm");
 $("renewBtn").addEventListener("click", () => {
   const i = state.current;
+  const keepTrial = i.isTrial && (i.status || "active") === "active";
+  state.renewMode = keepTrial ? "trial" : "renew";
   renewForm.reset();
   renewForm.amount.value = i.cost || 0;
   renewForm.currency.value = i.currency;
-  renewForm.date.value = today();
+  renewForm.date.value = keepTrial ? i.dueDate : today();
   const next = nextDueDate(i);
   renewForm.newDue.value = next || addMonths(i.dueDate, 12);
-  $("renewHint").textContent = next
-    ? "Moved forward one cycle (" + cycleLabel(i).toLowerCase() + "). You can change it."
-    : "One-off item: enter the new expiry date from the renewed document.";
+  $("renewTitle").textContent = t(keepTrial ? "keepTitle" : "renewTitle");
+  $("renewHint").textContent = next ? t("renewHintCycle", { cycle: cycleLabel(i).toLowerCase() }) : t("renewHintOneoff");
   closeDialog($("detailDialog"));
   setTimeout(() => openDialog($("renewDialog")), 60);
 });
 renewForm.addEventListener("submit", e => {
   e.preventDefault();
-  const i = state.current;
-  const newDue = renewForm.newDue.value;
-  if (!isValidISO(newDue) || !isValidISO(renewForm.date.value)) { toast("Please check the dates."); return; }
+  const i = state.current, newDue = renewForm.newDue.value;
+  if (!isValidISO(newDue) || !isValidISO(renewForm.date.value)) { toast(t("checkDates")); return; }
+  const opts = state.renewMode === "trial" ? { endTrial: true, leadDays: defaultLeadDays(i.cycle, i.everyN, false) } : null;
   markRenewed(state.user.uid, i, {
     date: renewForm.date.value, amount: renewForm.amount.value,
-    currency: renewForm.currency.value || i.currency, note: renewForm.note.value
-  }, newDue);
-  scheduleForItem({ ...i, dueDate: newDue, remindOn: remindOnFor(newDue, i.leadDays) });
+    currency: (renewForm.currency.value || i.currency).toUpperCase(), note: renewForm.note.value
+  }, newDue, opts);
+  scheduleForItem({ ...i, dueDate: newDue, remindOn: remindOnFor(newDue, opts ? opts.leadDays : i.leadDays) });
   closeDialog($("renewDialog"));
-  toast("Renewed. Next due " + displayDate(newDue));
+  toast(t(opts ? "trialKept" : "renewedToast", { date: fmtDate(newDue) }));
 });
 
 // ---------- settings ----------
-const settingsForm = $("settingsForm");
+const sf = $("settingsForm");
+function currenciesInUse() {
+  return [...new Set(state.items.map(i => i.currency).filter(c => c && c !== home()))].sort();
+}
+function fillRatesSection() {
+  const r = state.rates;
+  $("ratesInfo").textContent = r ? t("ratesStatus", { when: new Date(r.time).toLocaleString(locale()), cur: home() }) : t("ratesNone");
+  const ov = P().rateOverrides || {};
+  const curs = [...new Set([...currenciesInUse(), ...Object.keys(ov)])];
+  $("rateOverrides").innerHTML = curs.map(c => {
+    const auto = homePerUnit(c, r && r.rates);
+    return `<div class="rate-row"><span>${esc(t("rateRow", { cur: c }))}</span>
+      <input type="number" min="0" step="any" inputmode="decimal" data-rate="${esc(c)}" value="${ov[c] ? esc(ov[c]) : ""}"
+        placeholder="${auto ? esc(auto.toFixed(2)) : "—"}"><span class="small muted">${esc(home())}</span></div>`;
+  }).join("");
+}
+async function fillPushSection() {
+  const uid = state.user.uid;
+  let text;
+  if (pushKeyMissing()) text = t("pushNoKey");
+  else if (!(await pushSupported())) text = t("pushUnsupported");
+  else if (Notification.permission === "denied") text = t("pushDenied");
+  else text = t(pushEnabledHere(uid) ? "pushOn" : "pushOff");
+  $("pushInfo").textContent = text;
+}
+function fillLockSection() {
+  const on = lockEnabled(state.user.uid);
+  $("lockInfo").textContent = t(on ? "lockOnText" : "lockOffText");
+  $("lockSetBtn").textContent = t(on ? "lockChange" : "lockSet");
+  $("lockRemoveBtn").classList.toggle("hidden", !on);
+}
 $("settingsBtn").addEventListener("click", () => {
-  const p = state.profile || {};
-  settingsForm.country.value = p.country || APP_DEFAULTS.country;
-  settingsForm.homeCurrency.value = p.homeCurrency || APP_DEFAULTS.homeCurrency;
-  settingsForm.timeZone.value = p.timeZone || APP_DEFAULTS.timeZone;
-  settingsForm.emailReminders.checked = p.emailReminders !== false;
-  $("accountInfo").textContent = (state.user.email || "") + " · Plan: " + (p.plan || "free");
+  const p = P();
+  sf.country.value = countryByName(p.country) ? p.country : "Other";
+  sf.language.value = p.language || getLang();
+  sf.homeCurrency.value = home();
+  sf.timeZone.value = tz();
+  sf.dateFormat.value = p.dateFormat || "auto";
+  sf.emailReminders.checked = p.emailReminders !== false;
+  $("accountInfo").textContent = (state.user.email || "") + " · " + t("plan") + ": " + (p.plan || "free");
   $("versionInfo").textContent = "RenewWise " + APP_VERSION + " · " + platformName();
+  fillRatesSection(); fillPushSection(); fillLockSection();
   openDialog($("settingsDialog"));
 });
-settingsForm.addEventListener("submit", e => {
-  e.preventDefault();
-  const zone = settingsForm.timeZone.value.trim() || APP_DEFAULTS.timeZone;
-  try { new Intl.DateTimeFormat("en-GB", { timeZone: zone }); } catch (err) { toast("Unknown time zone. Example: Africa/Lagos"); return; }
-  const cur = settingsForm.homeCurrency.value.trim().toUpperCase();
-  if (!/^[A-Z]{3}$/.test(cur)) { toast("Currency must be a 3-letter code."); return; }
-  updateProfile(state.user.uid, {
-    country: settingsForm.country.value.trim(), homeCurrency: cur, timeZone: zone,
-    emailReminders: settingsForm.emailReminders.checked
-  });
-  closeDialog($("settingsDialog")); toast("Settings saved");
+sf.country.addEventListener("change", () => {
+  const c = countryByName(sf.country.value);
+  if (c && (c.currency !== sf.homeCurrency.value || c.tz !== sf.timeZone.value) &&
+      confirm(t("applyCountry", { cur: c.currency, tz: c.tz, country: c.name }))) {
+    sf.homeCurrency.value = c.currency; sf.timeZone.value = c.tz;
+  }
 });
-$("notifyBtn").addEventListener("click", async () => {
+sf.language.addEventListener("change", () => applyLanguage(sf.language.value));
+sf.addEventListener("submit", e => {
+  e.preventDefault();
+  const zone = sf.timeZone.value.trim() || APP_DEFAULTS.timeZone;
+  try { new Intl.DateTimeFormat("en-GB", { timeZone: zone }); } catch (err) { toast(t("badZone")); return; }
+  const cur = sf.homeCurrency.value.trim().toUpperCase();
+  if (!/^[A-Z]{3}$/.test(cur)) { toast(t("errCurrency")); return; }
+  const overrides = {};
+  $("rateOverrides").querySelectorAll("[data-rate]").forEach(inp => { const v = Number(inp.value); if (v > 0) overrides[inp.dataset.rate] = v; });
+  const currencyChanged = cur !== home();
+  updateProfile(state.user.uid, {
+    country: sf.country.value === "Other" ? (P().country && !countryByName(P().country) ? P().country : "Other") : sf.country.value,
+    homeCurrency: cur, timeZone: zone, dateFormat: sf.dateFormat.value, language: sf.language.value,
+    emailReminders: sf.emailReminders.checked, rateOverrides: currencyChanged ? {} : overrides
+  });
+  try { localStorage.setItem("rw-lang", sf.language.value); } catch (err) {}
+  closeDialog($("settingsDialog")); toast(t("settingsSaved"));
+});
+$("refreshRatesBtn").addEventListener("click", () => refreshRates(true));
+$("pushBtn").addEventListener("click", async () => {
+  const r = await enablePush(state.user.uid);
+  if (r === "ok") toast(t("pushEnabled"));
+  else if (r === "unsupported") toast(t("pushUnsupported"), 6000);
+  else if (r === "denied") toast(t("pushDenied"), 6000);
+  else if (r === "nokey") toast(t("pushNoKey"), 6000);
+  else toast(r, 6000);
+  fillPushSection();
+});
+$("pushTestBtn").addEventListener("click", async () => {
   const r = await requestPermission();
-  toast(r === "granted" ? "Notifications allowed" : r === "unsupported" ? "Not supported on this browser" : "Notifications not allowed");
+  if (r !== "granted") { toast(t("notifyBlocked")); return; }
+  try { await testNotification("RenewWise", t("digestTitle", { n: 1 })); } catch (e) { toast(t("notifyUnsupported")); }
+});
+$("csvBtn").addEventListener("click", () => { download("renewwise-" + today() + ".csv", buildCsv(state.items), "text/csv"); toast(t("exported")); });
+$("icsAllBtn").addEventListener("click", () => {
+  download("renewwise-" + today() + ".ics", buildIcs(state.items.filter(i => (i.status || "active") === "active")), "text/calendar");
+  toast(t("exported"));
 });
 $("signOutBtn").addEventListener("click", async () => {
-  if (!confirm("Sign out? Data waiting to sync on this phone may be lost if you sign out while offline.")) return;
-  closeDialog($("settingsDialog")); await signOutUser();
+  if (!confirm(t("confirmSignOut"))) return;
+  closeDialog($("settingsDialog")); removePin(); await signOutUser();
 });
 $("deleteAccountBtn").addEventListener("click", async () => {
-  if (!navigator.onLine) { toast("Connect to the internet to delete your account."); return; }
-  const typed = prompt("This permanently deletes your account and ALL your items and payments.\nType DELETE to confirm.");
-  if (typed !== "DELETE") return;
+  if (!navigator.onLine) { toast(t("needOnline")); return; }
+  if (prompt(t("deletePrompt")) !== "DELETE") return;
   try {
-    toast("Deleting…", 10000);
+    toast(t("deleting"), 10000);
     stopWatching();
     await deleteAllUserData(state.user.uid);
     await deleteAuthAccount();
+    removePin();
     closeDialog($("settingsDialog"));
-    toast("Your account and data have been deleted.", 5000);
+    toast(t("deletedAccount"), 5000);
   } catch (err) {
     console.error(err);
-    toast("Deletion did not finish: " + (err.message || err) + ". Please try again.", 6000);
+    toast(t("deleteFailed", { msg: err.message || err }), 6000);
   }
 });
+
+// ---------- app lock ----------
+const pinForm = $("pinForm");
+function askPin(step) {
+  state.pinStep = step;
+  $("pinTitle").textContent = t(step === "new" ? "pinNew" : "pinConfirm");
+  $("pinInput").value = ""; $("pinError").classList.add("hidden");
+  if (!$("pinDialog").open) openDialog($("pinDialog"));
+  setTimeout(() => $("pinInput").focus(), 50);
+}
+$("lockSetBtn").addEventListener("click", () => askPin("new"));
+$("lockRemoveBtn").addEventListener("click", () => { removePin(); fillLockSection(); toast(t("lockRemoved")); });
+pinForm.addEventListener("submit", async e => {
+  e.preventDefault();
+  const v = $("pinInput").value.trim();
+  const err = m => { $("pinError").textContent = m; $("pinError").classList.remove("hidden"); };
+  if (!validPin(v)) return err(t("pinInvalid"));
+  if (state.pinStep === "new") { state.pinFirst = v; askPin("confirm"); return; }
+  if (v !== state.pinFirst) { state.pinFirst = ""; err(t("pinMismatch")); state.pinStep = "new"; $("pinTitle").textContent = t("pinNew"); $("pinInput").value = ""; return; }
+  await setPin(state.user.uid, v);
+  state.pinFirst = "";
+  closeDialog($("pinDialog")); fillLockSection(); toast(t("lockSaved"));
+});
+function showLock() {
+  if (!state.user || !lockEnabled(state.user.uid)) return;
+  state.locked = true;
+  $("lockScreen").classList.remove("hidden");
+  $("unlockInput").value = ""; $("unlockError").classList.add("hidden");
+  setTimeout(() => $("unlockInput").focus(), 50);
+}
+$("unlockForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const r = await checkPin($("unlockInput").value.trim());
+  if (r === "ok") { state.locked = false; $("lockScreen").classList.add("hidden"); return; }
+  $("unlockError").textContent = r === "wrong" ? t("wrongPin") : t("tooMany", { s: r });
+  $("unlockError").classList.remove("hidden");
+  $("unlockInput").value = "";
+});
+$("forgotPin").addEventListener("click", async e => {
+  e.preventDefault();
+  removePin(); $("lockScreen").classList.add("hidden"); state.locked = false; await signOutUser();
+});
+watchBackground(showLock);
 
 // ---------- sign in / out ----------
 $("signInBtn").addEventListener("click", async () => {
-  if (configMissing) { toast("Add your Firebase settings to firebase-config.js first.", 5000); return; }
-  if (!navigator.onLine) { toast("First sign-in needs internet."); return; }
+  if (configMissing) { toast(t("setupNeeded"), 5000); return; }
+  if (!navigator.onLine) { toast(t("firstSignIn")); return; }
   try { await signIn(); } catch (err) {
-    if (err && err.code !== "auth/popup-closed-by-user") toast("Sign-in failed: " + (err.message || err), 6000);
+    if (err && err.code !== "auth/popup-closed-by-user") toast(t("signInFailed", { msg: err.message || err }), 6000);
   }
 });
-
 function stopWatching() { state.unsubs.forEach(u => { try { u(); } catch (e) {} }); state.unsubs = []; }
-
 function showSignedIn(on) {
   $("signedIn").classList.toggle("hidden", !on);
   $("signedOut").classList.toggle("hidden", on);
@@ -394,31 +571,34 @@ function showSignedIn(on) {
   $("settingsBtn").classList.toggle("hidden", !on);
 }
 
-let summaryShown = false;
+let summaryShown = false, lastHome = null;
 watchUser(async user => {
   stopWatching();
   state.user = user;
-  if (!user) { state.items = []; state.profile = null; showSignedIn(false); updateSync(); return; }
+  if (!user) { state.items = []; state.profile = null; showSignedIn(false); $("lockScreen").classList.add("hidden"); updateSync(); return; }
   showSignedIn(true);
+  showLock();
   ensureUserDoc(user).catch(err => console.warn("Profile check:", err));
-  state.unsubs.push(watchProfile(user.uid, p => { state.profile = p; render(); }));
-  state.unsubs.push(watchItems(user.uid, ({ items, pending, fromCache }) => {
-    state.items = items; state.pending = pending; state.fromCache = fromCache;
+  state.unsubs.push(watchProfile(user.uid, p => {
+    state.profile = p;
+    if (p && p.language && p.language !== getLang()) applyLanguage(p.language);
+    if (home() !== lastHome) { lastHome = home(); state.rates = cachedRates(home()); refreshRates(false); }
+    render();
+  }));
+  state.unsubs.push(watchItems(user.uid, ({ items, pending }) => {
+    state.items = items; state.pending = pending;
     render(); updateSync();
     if (!summaryShown && items.length) {
       summaryShown = true;
-      const t = today();
-      showDueSummary(items.filter(i => (i.status || "active") === "active" && i.remindOn <= t));
+      const td = today();
+      showDueSummary(items.filter(i => (i.status || "active") === "active" && i.remindOn <= td));
     }
   }));
 });
 
 // ---------- start ----------
-if (configMissing) {
-  $("syncStatus").textContent = "Setup needed";
-  toast("Setup needed: paste your Firebase config into firebase-config.js", 6000);
-}
-updateSync();
-if (canUseServiceWorker()) {
-  navigator.serviceWorker.register("sw.js").catch(err => console.warn("Service worker:", err));
-}
+let startLang = detectLang();
+try { startLang = localStorage.getItem("rw-lang") || startLang; } catch (e) {}
+applyLanguage(startLang);
+if (configMissing) toast(t("setupNeeded"), 6000);
+if (canUseServiceWorker()) navigator.serviceWorker.register("sw.js").catch(err => console.warn("Service worker:", err));

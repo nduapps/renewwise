@@ -1,11 +1,12 @@
 // sw.js - lets the web app open with no internet. Not used inside the Android app.
 // Change CACHE_VERSION whenever you upload new files, so phones pick up the update.
-const CACHE_VERSION = "renewwise-v1.0.0";
+const CACHE_VERSION = "renewwise-v2.0.0";
 const APP_SHELL = [
   "./", "index.html", "styles.css", "manifest.json", "firebase-config.js",
   "privacy.html", "delete-account.html",
   "js/app.js", "js/auth.js", "js/db.js", "js/dates.js", "js/firebase-init.js", "js/notify.js", "js/platform.js",
-  "vendor/firebase-app.js", "vendor/firebase-auth.js", "vendor/firebase-firestore.js",
+  "js/i18n.js", "js/presets.js", "js/currency.js", "js/files.js", "js/lock.js", "js/push.js",
+  "vendor/firebase-app.js", "vendor/firebase-auth.js", "vendor/firebase-firestore.js", "vendor/firebase-messaging.js",
   "icons/icon-192.png", "icons/icon-512.png", "icons/icon-maskable-512.png"
 ];
 
@@ -40,10 +41,25 @@ self.addEventListener("fetch", event => {
   );
 });
 
+// Push messages sent by the daily Apps Script job (Firebase Cloud Messaging)
+self.addEventListener("push", event => {
+  let payload = {};
+  try { payload = event.data ? event.data.json() : {}; } catch (e) { payload = { data: { body: event.data && event.data.text() } }; }
+  const d = payload.data || {};
+  const n = payload.notification || {};
+  const title = n.title || d.title || "RenewWise";
+  const body = n.body || d.body || "";
+  event.waitUntil(self.registration.showNotification(title, {
+    body, icon: "icons/icon-192.png", badge: "icons/icon-192.png", tag: "rw-digest", renotify: true,
+    data: { url: d.url || "./" }
+  }));
+});
+
 self.addEventListener("notificationclick", event => {
   event.notification.close();
-  event.waitUntil(self.clients.matchAll({ type: "window" }).then(list => {
+  const url = (event.notification.data && event.notification.data.url) || "./";
+  event.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(list => {
     if (list.length) return list[0].focus();
-    return self.clients.openWindow("./");
+    return self.clients.openWindow(url);
   }));
 });

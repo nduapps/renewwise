@@ -1,4 +1,4 @@
-# RenewWise – Phase 1 (personal MVP)
+# RenewWise – version 2.0 (Phase 2: global and offline reliability)
 
 An offline-first web app (PWA) that tracks subscriptions, licences and renewals and reminds you before they expire. An Ndu Apps product. App ID for the future Play Store build: `com.nduapps.renewwise`.
 
@@ -11,6 +11,18 @@ The full step-by-step setup is in the Word guide that came with this zip. In sho
 5. Add your GitHub Pages domain to Firebase Authentication > Settings > Authorised domains.
 6. Open the app, sign in, then in Firestore change your `users/{uid}` document's `plan` to `owner`.
 7. Create an Apps Script project with the files in `apps-script/`, set `PROJECT_ID`, run `testDigest`, then `createDailyTrigger`.
+
+## New in Phase 2
+
+- Home-currency totals with daily exchange rates (open.er-api.com) and your own rates as override
+- English and French (all text in `js/i18n.js`), country, time zone and date format settings
+- Templates: country-specific (vehicle papers etc.) and popular services
+- Free-trial tracking (reminder 2 days before it converts), price-change log, cancel/manage link
+- Calendar: per-item .ics file, Google Calendar link, export all to .ics
+- App lock PIN (per device), CSV export
+- Push notifications through Firebase Cloud Messaging, sent by the Apps Script job
+
+Upgrading from Phase 1: follow the Phase 2 upgrade guide (upload files, publish new rules, add VAPID key, update Apps Script).
 
 ## Files
 
@@ -25,11 +37,17 @@ The full step-by-step setup is in the Word guide that came with this zip. In sho
 | js/platform.js | Web or Android detection |
 | js/firebase-init.js | Starts Firebase with offline storage |
 | firebase-config.js | Your Firebase settings and app defaults |
-| vendor/ | Firebase SDK 10.14.1, stored locally (no CDN) |
+| vendor/ | Firebase SDK 10.14.1 (app, auth, firestore, messaging), stored locally |
 | sw.js, manifest.json, icons/ | Install to home screen, open offline |
 | privacy.html, delete-account.html | Play Store-required pages |
 | firestore.rules | Security rules |
-| apps-script/ | Daily email (and optional Telegram) digest |
+| js/i18n.js | All screen text, English and French |
+| js/presets.js | Countries and templates |
+| js/currency.js | Exchange rates and conversion |
+| js/files.js | Calendar (.ics), Google Calendar link, CSV |
+| js/lock.js | App lock PIN |
+| js/push.js | Push notification registration |
+| apps-script/ | Daily push, email (and optional Telegram) digest |
 
 ## Updating the app later
 
