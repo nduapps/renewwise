@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Delete your RenewWise account</title>
+  <link rel="stylesheet" href="styles.css">
+  <style>.doc{max-width:720px;margin:0 auto;padding:24px 18px 60px}.doc h2{margin-top:28px;font-size:1.1rem}</style>
+</head>
+<body>
+  <div class="doc">
+    <p><a href="index.html">← Back to RenewWise</a></p>
+    <h1>Delete your RenewWise account and data</h1>
+    <p class="muted">RenewWise, an Ndu Apps product.</p>
+
+    <h2>Delete it yourself in the app (immediate)</h2>
+    <ol>
+      <li>Open RenewWise and sign in, with an internet connection.</li>
+      <li>Tap the settings icon (⚙) at the top right.</li>
+      <li>Tap <strong>Delete my account and data</strong> and type DELETE to confirm.</li>
+    </ol>
+    <p>This permanently removes your account, all your items and all payment history from our servers straight away.</p>
+
+    <h2>Ask us to delete it</h2>
+    <p>If you cannot open the app, email <span id="supportEmail">the contact email in the app listing</span> from the email address you signed in with, with the subject "Delete my RenewWise account". We will delete your account and all its data within 30 days and confirm by email.</p>
+
+    <h2>What is deleted and what is kept</h2>
+    <p>Everything is deleted: your profile, items, notes, settings and payment history. We keep nothing after deletion. Copies saved on your own phone are removed when you uninstall the app or clear its data.</p>
+  </div>
+  <script type="module">
+    import { APP_DEFAULTS } from "./firebase-config.js";
+    if (APP_DEFAULTS.supportEmail && !APP_DEFAULTS.supportEmail.startsWith("PASTE_")) {
+      const el = document.getElementById("supportEmail");
+      el.innerHTML = '<a href="mailto:' + APP_DEFAULTS.supportEmail + '">' + APP_DEFAULTS.supportEmail + '</a>';
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>RenewWise</title>
+  <meta name="description" content="Track subscriptions, licences and renewals in one place, with reminders before they expire.">
+  <meta name="theme-color" content="#0f766e">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><img src="icons/icon-192.png" alt="" width="28" height="28"><span>RenewWise</span></div>
+    <div class="topbar-right">
+      <span id="syncStatus" class="sync" title="Sync status">…</span>
+      <button id="settingsBtn" class="icon-btn hidden" aria-label="Settings">⚙</button>
+    </div>
+  </header>
+
+  <!-- Shown when signed out -->
+  <section id="signedOut" class="screen hidden">
+    <div class="welcome">
+      <img src="icons/icon-512.png" alt="" width="96" height="96">
+      <h1>Never miss a renewal</h1>
+      <p>Licences, car papers, domains, subscriptions. One list, with reminders before anything expires.</p>
+      <button id="signInBtn" class="btn primary big">Sign in with Google</button>
+      <p class="small muted">First sign-in needs internet. After that RenewWise works offline.</p>
+      <p class="small"><a href="privacy.html">Privacy policy</a></p>
+    </div>
+  </section>
+
+  <!-- Main app -->
+  <main id="signedIn" class="screen hidden">
+    <section class="summary card">
+      <div>
+        <div class="muted small">Next 12 months</div>
+        <div id="yearTotals" class="totals">—</div>
+      </div>
+      <div class="counts">
+        <div><strong id="countOverdue">0</strong><span>Overdue</span></div>
+        <div><strong id="countWeek">0</strong><span>This week</span></div>
+        <div><strong id="countActive">0</strong><span>Active</span></div>
+      </div>
+    </section>
+
+    <section class="toolbar">
+      <input id="searchBox" type="search" placeholder="Search name, provider, notes" aria-label="Search">
+      <select id="categoryFilter" aria-label="Category filter"></select>
+      <select id="statusFilter" aria-label="Status filter">
+        <option value="active">Active</option>
+        <option value="archived">Archived</option>
+        <option value="cancelled">Cancelled</option>
+        <option value="all">All</option>
+      </select>
+    </section>
+
+    <div id="lists"></div>
+    <div id="emptyState" class="empty hidden">
+      <p>No items yet.</p>
+      <p class="muted">Tap <strong>+</strong> to add your first licence, subscription or renewal.</p>
+    </div>
+  </main>
+
+  <button id="addBtn" class="fab hidden" aria-label="Add item">+</button>
+
+  <!-- Item form -->
+  <dialog id="itemDialog" class="sheet">
+    <form id="itemForm" method="dialog" novalidate>
+      <h2 id="itemFormTitle">Add item</h2>
+      <label>Name<input name="name" required maxlength="80" placeholder="e.g. Practising licence"></label>
+      <div class="row">
+        <label>Category<select name="category" id="categorySelect"></select></label>
+        <label>Provider<input name="provider" maxlength="80" placeholder="e.g. Cloudflare"></label>
+      </div>
+      <div class="row">
+        <label>Cost<input name="cost" type="number" inputmode="decimal" min="0" step="0.01" value="0"></label>
+        <label>Currency<input name="currency" maxlength="3" list="currencyList" autocapitalize="characters"></label>
+      </div>
+      <datalist id="currencyList">
+        <option value="NGN"><option value="USD"><option value="GBP"><option value="EUR"><option value="GHS"><option value="KES"><option value="ZAR"><option value="CAD"><option value="AUD"><option value="INR">
+      </datalist>
+      <div class="row">
+        <label>Billing cycle<select name="cycle" id="cycleSelect"></select></label>
+        <label id="everyNWrap" class="hidden">Every N<input name="everyN" type="number" min="1" max="50" value="1"></label>
+      </div>
+      <div class="row">
+        <label>Next due / expiry date<input name="dueDate" type="date" required></label>
+        <label>Remind me (days before)<input name="leadDays" type="number" min="0" max="365" value="7"></label>
+      </div>
+      <p id="remindPreview" class="small muted"></p>
+      <label class="check"><input name="autoRenew" type="checkbox"> Renews automatically</label>
+      <label>Paid via<input name="paidVia" maxlength="60" placeholder="e.g. GTB card, bank transfer (no card numbers)"></label>
+      <label>Notes<textarea name="notes" rows="2" maxlength="500" placeholder="Login hint, licence number location, contact…"></textarea></label>
+      <p id="formError" class="error hidden"></p>
+      <div class="actions">
+        <button type="button" class="btn" data-close>Cancel</button>
+        <button type="submit" class="btn primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Item detail -->
+  <dialog id="detailDialog" class="sheet">
+    <div id="detailBody"></div>
+    <div class="actions wrap">
+      <button type="button" class="btn primary" id="renewBtn">Renewed</button>
+      <button type="button" class="btn" id="editBtn">Edit</button>
+      <button type="button" class="btn" id="archiveBtn">Archive</button>
+      <button type="button" class="btn" id="cancelItemBtn">Cancel item</button>
+      <button type="button" class="btn danger" id="deleteBtn">Delete</button>
+      <button type="button" class="btn" data-close>Close</button>
+    </div>
+    <h3>Payment history</h3>
+    <ul id="paymentList" class="payments"></ul>
+  </dialog>
+
+  <!-- Renew -->
+  <dialog id="renewDialog" class="sheet">
+    <form id="renewForm" method="dialog">
+      <h2>Mark as renewed</h2>
+      <div class="row">
+        <label>Amount paid<input name="amount" type="number" inputmode="decimal" min="0" step="0.01"></label>
+        <label>Currency<input name="currency" maxlength="3" list="currencyList"></label>
+      </div>
+      <label>Date paid<input name="date" type="date" required></label>
+      <label>New due date<input name="newDue" type="date" required></label>
+      <p class="small muted" id="renewHint"></p>
+      <label>Note<input name="note" maxlength="120" placeholder="Optional"></label>
+      <div class="actions">
+        <button type="button" class="btn" data-close>Cancel</button>
+        <button type="submit" class="btn primary">Save renewal</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Settings -->
+  <dialog id="settingsDialog" class="sheet">
+    <form id="settingsForm" method="dialog">
+      <h2>Settings</h2>
+      <p class="small muted" id="accountInfo"></p>
+      <label>Country<input name="country" maxlength="60"></label>
+      <div class="row">
+        <label>Home currency<input name="homeCurrency" maxlength="3" list="currencyList"></label>
+        <label>Time zone<input name="timeZone" maxlength="60" placeholder="Africa/Lagos"></label>
+      </div>
+      <label class="check"><input name="emailReminders" type="checkbox"> Daily email digest of due items</label>
+      <button type="button" class="btn" id="notifyBtn">Allow notifications on this device</button>
+      <div class="actions">
+        <button type="button" class="btn" data-close>Close</button>
+        <button type="submit" class="btn primary">Save settings</button>
+      </div>
+      <hr>
+      <p class="small"><a href="privacy.html">Privacy policy</a> · <a href="delete-account.html">Account deletion</a></p>
+      <div class="actions wrap">
+        <button type="button" class="btn" id="signOutBtn">Sign out</button>
+        <button type="button" class="btn danger" id="deleteAccountBtn">Delete my account and data</button>
+      </div>
+      <p class="small muted" id="versionInfo"></p>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast hidden" role="status"></div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

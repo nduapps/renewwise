@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RenewWise privacy policy</title>
+  <link rel="stylesheet" href="styles.css">
+  <style>.doc{max-width:720px;margin:0 auto;padding:24px 18px 60px}.doc h2{margin-top:28px;font-size:1.1rem}</style>
+</head>
+<body>
+  <div class="doc">
+    <p><a href="index.html">← Back to RenewWise</a></p>
+    <h1>Privacy policy</h1>
+    <p class="muted">RenewWise, an Ndu Apps product. Last updated: 19 December 2026.</p>
+
+    <h2>What RenewWise stores</h2>
+    <p>Your Google account name and email address (to sign you in), and the items you add: name, category, provider, cost, currency, billing cycle, due date, reminder settings, notes and payment history. Your settings: country, home currency, time zone and email reminder choice.</p>
+
+    <h2>What RenewWise does not store</h2>
+    <p>We do not store payment card numbers, bank account numbers or passwords. The app blocks text that looks like a card number. Please do not put sensitive numbers in notes.</p>
+
+    <h2>Where your data is kept</h2>
+    <p>Your data is stored in Google Firebase (Cloud Firestore) and on your own device so the app works offline. It is protected by security rules so only your signed-in account can read or change it.</p>
+
+    <h2>How your data is used</h2>
+    <p>Only to show your list and send you renewal reminders (for example a daily email digest, if switched on). We do not sell your data, show advertising, or share your data with anyone for marketing.</p>
+
+    <h2>Your choices</h2>
+    <p>You can edit or delete any item at any time. You can switch off email reminders in Settings. You can delete your account and all your data from Settings &gt; Delete my account and data, or by following the steps on the <a href="delete-account.html">account deletion page</a>.</p>
+
+    <h2>Children</h2>
+    <p>RenewWise is intended for adults and is not directed at children.</p>
+
+    <h2>Contact</h2>
+    <p>Questions about privacy: <span id="supportEmail">see the contact email in the app listing</span>.</p>
+  </div>
+  <script type="module">
+    import { APP_DEFAULTS } from "./firebase-config.js";
+    if (APP_DEFAULTS.supportEmail && !APP_DEFAULTS.supportEmail.startsWith("PASTE_")) {
+      const el = document.getElementById("supportEmail");
+      el.innerHTML = '<a href="mailto:' + APP_DEFAULTS.supportEmail + '">' + APP_DEFAULTS.supportEmail + '</a>';
+    }
+  </script>
+</body>
+</html>
