@@ -13,13 +13,13 @@ import {
   humanDays, displayDate, occurrencesInNextYear, addMonths, parseReminders, remindDatesFor
 } from "./dates.js";
 import { t, tList, setLang, getLang, applyI18n, detectLang, LANGS } from "./i18n.js";
-import { COUNTRIES, countryByName, templatesFor, CURRENCIES } from "./presets.js";
+import { COUNTRIES, countryByName, TEMPLATE_GROUPS, CURRENCIES } from "./presets.js";
 import { loadRates, cachedRates, toHome, homePerUnit } from "./currency.js";
 import { buildIcs, buildCsv, googleCalendarUrl, download } from "./files.js";
 import { lockEnabled, setPin, removePin, checkPin, validPin, watchBackground } from "./lock.js";
 import { enablePush, pushEnabledHere, pushSupported, pushKeyMissing, testNotification } from "./push.js";
 
-const APP_VERSION = "2.2.0";
+const APP_VERSION = "2.2.1";
 
 const CATEGORIES = {
   "Professional": ["🎓", "catProfessional"], "Vehicle": ["🚗", "catVehicle"], "Tech/Domains": ["🌐", "catTech"],
@@ -218,15 +218,21 @@ $("lists").addEventListener("click", e => { const b = e.target.closest(".item");
 const form = $("itemForm");
 let templates = [];
 
+// Step 1: choose a group (Vehicle, Video streaming…). Step 2: choose a template in that group.
 function fillTemplates() {
-  const { local, services, plans } = templatesFor(P().country || APP_DEFAULTS.country);
-  templates = [...local, ...services, ...plans];
-  const opt = (tp, idx) => `<option value="${idx}">${esc(tp.name)}</option>`;
-  $("templateSelect").innerHTML = `<option value="">${esc(t("templateNone"))}</option>` +
-    `<optgroup label="${esc(t("templateCountry", { country: P().country || APP_DEFAULTS.country }))}">${local.map((tp, i) => opt(tp, i)).join("")}</optgroup>` +
-    `<optgroup label="${esc(t("templateGlobal"))}">${services.map((tp, i) => opt(tp, local.length + i)).join("")}</optgroup>` +
-    `<optgroup label="${esc(t("templatePlans"))}">${plans.map((tp, i) => opt(tp, local.length + services.length + i)).join("")}</optgroup>`;
+  $("templateGroup").innerHTML = `<option value="">${esc(t("templateNone"))}</option>` +
+    TEMPLATE_GROUPS.map(g => `<option value="${esc(g.key)}">${esc(t(g.labelKey))}</option>`).join("");
+  $("templateSelect").innerHTML = "";
+  $("templateItemWrap").classList.add("hidden");
+  templates = [];
 }
+$("templateGroup").addEventListener("change", () => {
+  const g = TEMPLATE_GROUPS.find(x => x.key === $("templateGroup").value);
+  templates = g ? g.items : [];
+  $("templateSelect").innerHTML = `<option value="">${esc(t("templateChoose"))}</option>` +
+    templates.map((tp, i) => `<option value="${i}">${esc(tp.name)}</option>`).join("");
+  $("templateItemWrap").classList.toggle("hidden", !g);
+});
 $("templateSelect").addEventListener("change", () => {
   const tp = templates[Number($("templateSelect").value)];
   if (!tp) return;
