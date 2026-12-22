@@ -71,7 +71,10 @@
   <dialog id="itemDialog" class="sheet">
     <form id="itemForm" method="dialog" novalidate>
       <h2 id="itemFormTitle"></h2>
-      <label id="templateWrap"><span data-i18n="template"></span><select id="templateSelect"></select></label>
+      <div id="templateWrap" class="row">
+        <label><span data-i18n="template"></span><select id="templateGroup"></select></label>
+        <label id="templateItemWrap" class="hidden"><span data-i18n="templatePick"></span><select id="templateSelect"></select></label>
+      </div>
       <label><span data-i18n="name"></span><input name="name" required maxlength="80" data-i18n-ph="namePh"></label>
       <div class="row">
         <label><span data-i18n="category"></span><select name="category" id="categorySelect"></select></label>
