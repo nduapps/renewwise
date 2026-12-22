@@ -29,12 +29,15 @@ service cloud.firestore {
             && d.currency is string && d.currency.size() == 3
             && d.cycle in ['weekly', 'monthly', 'quarterly', 'annual', 'months', 'years', 'oneoff']
             && isDate(d.dueDate) && isDate(d.remindOn)
-            && d.leadDays is int && d.leadDays >= 0 && d.leadDays <= 365
-            && d.status in ['active', 'archived', 'cancelled']
+            && d.leadDays is int && d.leadDays >= 0 && d.leadDays <= 730
+            && d.status in ['active', 'archived', 'cancelled', 'done']
             && (!('notes' in d) || (d.notes is string && d.notes.size() <= 500))
             && (!('cancelUrl' in d) || (d.cancelUrl is string && d.cancelUrl.size() <= 300))
             && (!('isTrial' in d) || d.isTrial is bool)
-            && (!('priceHistory' in d) || (d.priceHistory is list && d.priceHistory.size() <= 30));
+            && (!('priceHistory' in d) || (d.priceHistory is list && d.priceHistory.size() <= 30))
+            && (!('reminders' in d) || (d.reminders is list && d.reminders.size() <= 5))
+            && (!('remindDates' in d) || (d.remindDates is list && d.remindDates.size() <= 5))
+            && (!('checklist' in d) || (d.checklist is list && d.checklist.size() <= 20));
         }
         allow read, delete: if isOwner(uid);
         allow create, update: if isOwner(uid) && validItem(request.resource.data);

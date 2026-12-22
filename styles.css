@@ -119,3 +119,24 @@ dialog.narrow { width: min(380px, 100%); }
 .lock-box img { border-radius: 16px; }
 .lock-box .pin { margin: 16px 0 6px; }
 .pin::placeholder { letter-spacing: normal; font-size: 1rem; }
+
+/* ---------- 2.1: plans ---------- */
+.plans { display: grid; grid-template-columns: 1fr; gap: 10px; margin: 8px 0; }
+@media (min-width: 560px) { .plans { grid-template-columns: 1fr 1fr; } }
+.plan-card { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+.plan-card.premium { border-color: var(--brand); }
+.plan-name { font-weight: 700; margin-bottom: 6px; }
+.plan-card ul { margin: 0; padding-left: 18px; font-size: 0.88rem; }
+.plan-card li { margin-bottom: 4px; }
+#shareBtn { margin: 6px 0 4px; }
+
+/* ---------- 2.2: plans checklist ---------- */
+.checklist { list-style: none; padding: 0; margin: 0 0 8px; }
+.checklist li { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.checklist li input { width: 22px; height: 22px; min-height: 22px; margin: 0; flex: 0 0 auto; }
+.checklist li span { flex: 1; }
+.checklist li.done span { text-decoration: line-through; color: var(--muted); }
+.checklist li button { border: 0; background: transparent; color: var(--muted); font-size: 1.2rem; min-width: 36px; min-height: 36px; cursor: pointer; }
+.step-row { display: flex; gap: 8px; margin-bottom: 8px; }
+.step-row input { flex: 1; }
+.progress { font-size: 0.8rem; color: var(--muted); }

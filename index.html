@@ -56,6 +56,7 @@
         <option value="active" data-i18n="statusActive"></option>
         <option value="archived" data-i18n="statusArchived"></option>
         <option value="cancelled" data-i18n="statusCancelled"></option>
+        <option value="done" data-i18n="statusDone"></option>
         <option value="all" data-i18n="statusAll"></option>
       </select>
     </section>
@@ -88,7 +89,7 @@
       </div>
       <div class="row">
         <label><span id="dueLabel" data-i18n="dueDate"></span><input name="dueDate" type="date" required></label>
-        <label><span data-i18n="leadDays"></span><input name="leadDays" type="number" min="0" max="365" value="7"></label>
+        <label><span data-i18n="leadDays"></span><input name="leadDays" type="text" inputmode="decimal" maxlength="30" value="7" data-i18n-ph="remindersPh"></label>
       </div>
       <p id="remindPreview" class="small muted"></p>
       <label class="check"><input name="autoRenew" type="checkbox"> <span data-i18n="autoRenew"></span></label>
@@ -117,6 +118,12 @@
       <button type="button" class="btn danger" id="deleteBtn" data-i18n="del"></button>
       <button type="button" class="btn" data-close data-i18n="close"></button>
     </div>
+    <h3 data-i18n="checklist"></h3>
+    <ul id="checkList" class="checklist"></ul>
+    <form id="stepForm" class="step-row">
+      <input id="stepInput" maxlength="100" data-i18n-ph="stepPh">
+      <button type="submit" class="btn" data-i18n="addStep"></button>
+    </form>
     <h3 data-i18n="priceHistory"></h3>
     <ul id="priceList" class="payments"></ul>
     <h3 data-i18n="paymentHistory"></h3>
@@ -187,6 +194,21 @@
         <button type="button" class="btn" id="lockSetBtn"></button>
         <button type="button" class="btn" id="lockRemoveBtn" data-i18n="lockRemove"></button>
       </div>
+
+      <h3 data-i18n="plansTitle"></h3>
+      <p class="small" id="planCurrent"></p>
+      <div class="plans">
+        <div class="plan-card">
+          <div class="plan-name" data-i18n="planFree"></div>
+          <ul id="freeList"></ul>
+        </div>
+        <div class="plan-card premium">
+          <div class="plan-name"><span data-i18n="planPremium"></span> <span class="badge" data-i18n="comingSoon"></span></div>
+          <ul id="premiumList"></ul>
+        </div>
+      </div>
+      <p class="small muted" data-i18n="premiumNote"></p>
+      <button type="button" class="btn primary" id="shareBtn" data-i18n="shareApp"></button>
 
       <h3 data-i18n="data"></h3>
       <div class="actions wrap">
