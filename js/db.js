@@ -7,7 +7,7 @@ import {
   onSnapshot, serverTimestamp, query, orderBy
 } from "../vendor/firebase-firestore.js";
 import { APP_DEFAULTS } from "../firebase-config.js";
-import { remindOnFor, parseDate } from "./dates.js";
+import { remindOnFor, remindDatesFor, parseDate } from "./dates.js";
 
 const userRef = uid => doc(db, "users", uid);
 const itemsCol = uid => collection(db, "users", uid, "items");
@@ -84,6 +84,7 @@ export function saveItem(uid, data, existingId, existing) {
     dueDate: data.dueDate,
     leadDays: Math.max(0, parseInt(data.leadDays, 10) || 0),
     remindOn: remindOnFor(data.dueDate, data.leadDays),
+    reminders: Array.isArray(data.reminders) && data.reminders.length ? data.reminders : [Math.max(0, parseInt(data.leadDays, 10) || 0)],
     autoRenew: !!data.autoRenew,
     paidVia: String(data.paidVia || "").trim(),
     notes: String(data.notes || "").trim(),
@@ -92,6 +93,8 @@ export function saveItem(uid, data, existingId, existing) {
     cancelUrl: String(data.cancelUrl || "").trim(),
     updatedAt: serverTimestamp()
   };
+  record.remindDates = remindDatesFor(record.dueDate, record.reminders);
+  if (Array.isArray(data.checklist)) record.checklist = data.checklist.slice(0, 20);
   // Price change log: record when the cost or currency of an existing item changes
   if (existing && (Number(existing.cost) !== record.cost || existing.currency !== record.currency)) {
     const hist = Array.isArray(existing.priceHistory) ? existing.priceHistory.slice(-29) : [];
@@ -128,7 +131,9 @@ export function markRenewed(uid, item, payment, newDueDate, opts) {
     remindOn: remindOnFor(newDueDate, item.leadDays),
     status: "active",
     lastNotified: "",
-    ...(opts && opts.endTrial ? { isTrial: false, leadDays: opts.leadDays, remindOn: remindOnFor(newDueDate, opts.leadDays) } : {}),
+    remindDates: remindDatesFor(newDueDate, item.reminders && item.reminders.length ? item.reminders : [item.leadDays || 0]),
+    ...(opts && opts.endTrial ? { isTrial: false, leadDays: opts.leadDays, reminders: [opts.leadDays],
+      remindOn: remindOnFor(newDueDate, opts.leadDays), remindDates: remindDatesFor(newDueDate, [opts.leadDays]) } : {}),
     updatedAt: serverTimestamp()
   });
   batch.commit().catch(logWriteError);
@@ -136,6 +141,11 @@ export function markRenewed(uid, item, payment, newDueDate, opts) {
 
 export function setStatus(uid, itemId, status) {
   updateDoc(itemRef(uid, itemId), { status, updatedAt: serverTimestamp() }).catch(logWriteError);
+}
+
+// Checklist (steps) for an item: [{ text, done }]
+export function updateChecklist(uid, itemId, list) {
+  updateDoc(itemRef(uid, itemId), { checklist: list.slice(0, 20), updatedAt: serverTimestamp() }).catch(logWriteError);
 }
 
 export function watchPayments(uid, itemId, callback) {

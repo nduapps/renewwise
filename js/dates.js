@@ -83,6 +83,20 @@ export function nextDueDate(item) {
   }
 }
 
+// "30, 7, 1" -> [30, 7, 1] (unique, largest first, 0-730, max 5). Returns null if invalid.
+export function parseReminders(text) {
+  const parts = String(text ?? "").split(/[,;\s]+/).filter(Boolean);
+  if (!parts.length || parts.length > 5) return null;
+  const nums = parts.map(p => Number(p));
+  if (nums.some(n => !Number.isInteger(n) || n < 0 || n > 730)) return null;
+  return [...new Set(nums)].sort((a, b) => b - a);
+}
+
+// Dates on which reminders fall, earliest first
+export function remindDatesFor(dueDate, reminders) {
+  return (reminders || []).map(d => addDays(dueDate, -d)).sort();
+}
+
 export function remindOnFor(dueDate, leadDays) {
   return addDays(dueDate, -Math.max(0, parseInt(leadDays, 10) || 0));
 }

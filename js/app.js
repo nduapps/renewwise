@@ -3,29 +3,32 @@ import { configMissing } from "./firebase-init.js";
 import { watchUser, signIn, signOutUser, deleteAuthAccount } from "./auth.js";
 import {
   ensureUserDoc, watchProfile, updateProfile, watchItems, saveItem, markRenewed,
-  setStatus, watchPayments, deleteItem, deleteAllUserData
+  setStatus, watchPayments, deleteItem, deleteAllUserData, updateChecklist
 } from "./db.js";
 import { requestPermission, scheduleForItem, cancelForItem, showDueSummary } from "./notify.js";
 import { canUseServiceWorker, platformName } from "./platform.js";
 import { APP_DEFAULTS } from "../firebase-config.js";
 import {
   CYCLES, defaultLeadDays, todayISO, nextDueDate, remindOnFor, isValidISO, bucketFor,
-  humanDays, displayDate, occurrencesInNextYear, addMonths
+  humanDays, displayDate, occurrencesInNextYear, addMonths, parseReminders, remindDatesFor
 } from "./dates.js";
-import { t, setLang, getLang, applyI18n, detectLang, LANGS } from "./i18n.js";
+import { t, tList, setLang, getLang, applyI18n, detectLang, LANGS } from "./i18n.js";
 import { COUNTRIES, countryByName, templatesFor, CURRENCIES } from "./presets.js";
 import { loadRates, cachedRates, toHome, homePerUnit } from "./currency.js";
 import { buildIcs, buildCsv, googleCalendarUrl, download } from "./files.js";
 import { lockEnabled, setPin, removePin, checkPin, validPin, watchBackground } from "./lock.js";
 import { enablePush, pushEnabledHere, pushSupported, pushKeyMissing, testNotification } from "./push.js";
 
-const APP_VERSION = "2.0.0";
+const APP_VERSION = "2.2.0";
 
 const CATEGORIES = {
   "Professional": ["🎓", "catProfessional"], "Vehicle": ["🚗", "catVehicle"], "Tech/Domains": ["🌐", "catTech"],
   "Software": ["💻", "catSoftware"], "Utilities": ["💡", "catUtilities"], "Dues/Society": ["🤝", "catDues"],
-  "Personal": ["👤", "catPersonal"], "Other": ["📌", "catOther"]
+  "Personal": ["👤", "catPersonal"], "Plans": ["🎯", "catPlans"], "Other": ["📌", "catOther"]
 };
+const isPlan = i => i && i.category === "Plans";
+const isOneOffPlan = i => isPlan(i) && i.cycle === "oneoff";
+function remindersOf(i) { return Array.isArray(i.reminders) && i.reminders.length ? i.reminders : [Number(i.leadDays) || 0]; }
 const CYCLE_KEYS = { weekly: "cyWeekly", monthly: "cyMonthly", quarterly: "cyQuarterly", annual: "cyAnnual", months: "cyMonths", years: "cyYears", oneoff: "cyOneoff" };
 const GROUPS = [["overdue", "grpOverdue"], ["week", "grpWeek"], ["month", "grpMonth"], ["later", "grpLater"]];
 
@@ -57,6 +60,7 @@ function money(amount, currency) {
 function looksLikeCardNumber(text) { return /\d{13,19}/.test(String(text || "").replace(/[\s-]/g, "")); }
 function cycleLabel(item) {
   const n = item.everyN || 1;
+  if (item.cycle === "oneoff" && item.category === "Plans") return t("cyOneoffPlan");
   if (item.cycle === "months") return n > 1 ? t("everyNMonths", { n }) : t("every1Month");
   if (item.cycle === "years") return n > 1 ? t("everyNYears", { n }) : t("every1Year");
   return t(CYCLE_KEYS[item.cycle] || "cyAnnual");
@@ -182,7 +186,7 @@ function render() {
   const groups = {};
   let defs;
   if (status === "active") { list.forEach(i => { (groups[bucketFor(i.dueDate, td)] ||= []).push(i); }); defs = GROUPS; }
-  else { groups.all = list; defs = [["all", status === "all" ? "grpAll" : (status === "archived" ? "statusArchived" : "statusCancelled")]]; }
+  else { groups.all = list; defs = [["all", status === "all" ? "grpAll" : ({ archived: "statusArchived", cancelled: "statusCancelled", done: "statusDone" })[status]]]; }
 
   wrap.innerHTML = defs.filter(([k]) => groups[k] && groups[k].length).map(([k, label]) => `
     <section class="group ${k}">
@@ -190,12 +194,13 @@ function render() {
       ${groups[k].map(i => {
         const isActive = (i.status || "active") === "active";
         const b = isActive ? bucketFor(i.dueDate, td) : "";
-        const statusText = isActive ? humanDays(i.dueDate, td, t) : t(i.status === "archived" ? "archived" : "markedCancelled");
+        const statusText = isActive ? humanDays(i.dueDate, td, t) : t(({ archived: "archived", cancelled: "markedCancelled", done: "markedDone" })[i.status] || "archived");
+        const steps = Array.isArray(i.checklist) && i.checklist.length ? ` · ✓ ${i.checklist.filter(s => s.done).length}/${i.checklist.length}` : "";
         return `<button class="item ${b}" data-id="${esc(i.id)}">
           <span class="ico">${catIcon(i.category)}</span>
           <span class="main">
             <span class="name">${esc(i.name)}${i.isTrial ? `<span class="badge">${esc(t("trialBadge"))}</span>` : ""}${i._pending ? '<span class="pending-dot"></span>' : ""}</span>
-            <span class="meta">${esc(i.provider ? i.provider + " · " : "")}${esc(cycleLabel(i))}${i.autoRenew ? " · " + esc(t("auto")) : ""}</span>
+            <span class="meta">${esc(i.provider ? i.provider + " · " : "")}${esc(cycleLabel(i))}${i.autoRenew ? " · " + esc(t("auto")) : ""}${esc(steps)}</span>
           </span>
           <span class="right">
             <span class="days">${esc(statusText)}</span><br>
@@ -214,12 +219,13 @@ const form = $("itemForm");
 let templates = [];
 
 function fillTemplates() {
-  const { local, services } = templatesFor(P().country || APP_DEFAULTS.country);
-  templates = [...local, ...services];
+  const { local, services, plans } = templatesFor(P().country || APP_DEFAULTS.country);
+  templates = [...local, ...services, ...plans];
   const opt = (tp, idx) => `<option value="${idx}">${esc(tp.name)}</option>`;
   $("templateSelect").innerHTML = `<option value="">${esc(t("templateNone"))}</option>` +
     `<optgroup label="${esc(t("templateCountry", { country: P().country || APP_DEFAULTS.country }))}">${local.map((tp, i) => opt(tp, i)).join("")}</optgroup>` +
-    `<optgroup label="${esc(t("templateGlobal"))}">${services.map((tp, i) => opt(tp, local.length + i)).join("")}</optgroup>`;
+    `<optgroup label="${esc(t("templateGlobal"))}">${services.map((tp, i) => opt(tp, local.length + i)).join("")}</optgroup>` +
+    `<optgroup label="${esc(t("templatePlans"))}">${plans.map((tp, i) => opt(tp, local.length + services.length + i)).join("")}</optgroup>`;
 }
 $("templateSelect").addEventListener("change", () => {
   const tp = templates[Number($("templateSelect").value)];
@@ -229,8 +235,9 @@ $("templateSelect").addEventListener("change", () => {
   form.provider.value = tp.provider || "";
   form.cycle.value = tp.cycle || "annual";
   form.everyN.value = tp.everyN || 1;
-  form.leadDays.value = tp.leadDays ?? defaultLeadDays(tp.cycle, tp.everyN);
+  form.leadDays.value = (tp.reminders || [tp.leadDays ?? defaultLeadDays(tp.cycle, tp.everyN)]).join(", ");
   form.leadDays.dataset.touched = "1";
+  state.templateChecklist = tp.checklist ? tp.checklist.map(text => ({ text, done: false })) : null;
   form.currency.value = tp.currency || home();
   form.cancelUrl.value = tp.cancelUrl || "";
   updateFormHelpers(false);
@@ -240,13 +247,16 @@ $("templateSelect").addEventListener("change", () => {
 function updateFormHelpers(resetLead) {
   const cycle = form.cycle.value, trial = form.isTrial.checked;
   $("everyNWrap").classList.toggle("hidden", !(cycle === "months" || cycle === "years"));
-  $("costLabel").textContent = t(trial ? "costAfterTrial" : "cost");
-  $("dueLabel").textContent = t(trial ? "trialEnds" : "dueDate");
-  if (resetLead && !form.leadDays.dataset.touched) form.leadDays.value = defaultLeadDays(cycle, form.everyN.value, trial);
-  const due = form.dueDate.value;
-  $("remindPreview").textContent = isValidISO(due) ? t("remindPreview", { date: fmtDate(remindOnFor(due, form.leadDays.value)) }) : "";
+  const plan = form.category.value === "Plans";
+  $("costLabel").textContent = t(trial ? "costAfterTrial" : plan ? "budget" : "cost");
+  $("dueLabel").textContent = t(trial ? "trialEnds" : plan ? "targetDate" : "dueDate");
+  if (resetLead && !form.leadDays.dataset.touched) form.leadDays.value = plan ? "90, 30, 7" : String(defaultLeadDays(cycle, form.everyN.value, trial));
+  const due = form.dueDate.value, rem = parseReminders(form.leadDays.value);
+  $("remindPreview").textContent = isValidISO(due) && rem
+    ? t(rem.length > 1 ? "remindersPreview" : "remindPreview", { date: fmtDate(remindOnFor(due, rem[0])), dates: remindDatesFor(due, rem).map(fmtDate).join(", ") }) : "";
 }
 form.cycle.addEventListener("change", () => updateFormHelpers(true));
+form.category.addEventListener("change", () => updateFormHelpers(true));
 form.everyN.addEventListener("input", () => updateFormHelpers(true));
 form.isTrial.addEventListener("change", () => { delete form.leadDays.dataset.touched; updateFormHelpers(true); });
 form.dueDate.addEventListener("input", () => updateFormHelpers(false));
@@ -270,8 +280,9 @@ function openItemForm(item) {
   form.cycle.value = v.cycle || "annual";
   form.everyN.value = v.everyN || 1;
   form.dueDate.value = v.dueDate || "";
-  form.leadDays.value = v.leadDays ?? defaultLeadDays(v.cycle, v.everyN);
+  form.leadDays.value = item ? remindersOf(item).join(", ") : String(defaultLeadDays(v.cycle, v.everyN));
   if (item) form.leadDays.dataset.touched = "1";
+  state.templateChecklist = null;
   form.autoRenew.checked = !!v.autoRenew;
   form.paidVia.value = v.paidVia || "";
   form.cancelUrl.value = v.cancelUrl || "";
@@ -293,6 +304,10 @@ form.addEventListener("submit", e => {
   if (!/^[A-Z]{3}$/.test(data.currency)) return err(t("errCurrency"));
   if (looksLikeCardNumber(data.paidVia) || looksLikeCardNumber(data.notes)) return err(t("errCard"));
   if (data.cancelUrl && !/^https:\/\/\S+$/i.test(data.cancelUrl.trim())) return err(t("errUrl"));
+  const rem = parseReminders(data.leadDays);
+  if (!rem) return err(t("errReminders"));
+  data.reminders = rem; data.leadDays = rem[0];
+  if (!state.editingId && state.templateChecklist) data.checklist = state.templateChecklist;
   const existing = state.editingId ? state.items.find(i => i.id === state.editingId) : null;
   if (existing && existing.dueDate !== data.dueDate) data.anchorDay = Number(data.dueDate.slice(8, 10));
   else if (existing) data.anchorDay = existing.anchorDay;
@@ -317,18 +332,22 @@ function openDetail(id) {
       <div><h2 style="margin:0">${esc(i.name)}${i.isTrial ? `<span class="badge">${esc(t("trialBadge"))}</span>` : ""}</h2>
       <div class="muted small">${esc(catName(i.category))}${i.provider ? " · " + esc(i.provider) : ""}</div></div></div>
     <dl class="kv">
-      <dt>${esc(t("status"))}</dt><dd>${esc(t(i.status === "archived" ? "statusArchived" : i.status === "cancelled" ? "statusCancelled" : "statusActive"))}</dd>
-      <dt>${esc(t("due"))}</dt><dd>${esc(fmtDate(i.dueDate))} (${esc(humanDays(i.dueDate, td, t))})</dd>
+      <dt>${esc(t("status"))}</dt><dd>${esc(t(({ archived: "statusArchived", cancelled: "statusCancelled", done: "statusDone" })[i.status] || "statusActive"))}</dd>
+      <dt>${esc(t(isPlan(i) ? "targetDate" : "due"))}</dt><dd>${esc(fmtDate(i.dueDate))} (${esc(humanDays(i.dueDate, td, t))})</dd>
       ${i.isTrial ? `<dt>${esc(t("trialLbl"))}</dt><dd>${esc(t("trialText", { date: fmtDate(i.dueDate), price: money(i.cost, i.currency) }))}</dd>` : ""}
-      <dt>${esc(t("reminder"))}</dt><dd>${esc(t("reminderText", { days: i.leadDays, date: fmtDate(i.remindOn) }))}</dd>
+      <dt>${esc(t("reminder"))}</dt><dd>${esc(remindersOf(i).length > 1
+        ? t("remindersText", { dates: remindDatesFor(i.dueDate, remindersOf(i)).map(fmtDate).join(", ") })
+        : t("reminderText", { days: i.leadDays, date: fmtDate(i.remindOn) }))}</dd>
       <dt>${esc(t("cycleLbl"))}</dt><dd>${esc(cycleLabel(i))}</dd>
-      <dt>${esc(t("costLbl"))}</dt><dd>${esc(money(i.cost, i.currency))}${h !== null && h !== undefined ? " (" + esc(t("inHome", { amount: money(h, home()) })) + ")" : ""}</dd>
+      <dt>${esc(t(isPlan(i) ? "budget" : "costLbl"))}</dt><dd>${esc(money(i.cost, i.currency))}${h !== null && h !== undefined ? " (" + esc(t("inHome", { amount: money(h, home()) })) + ")" : ""}</dd>
       <dt>${esc(t("autoRenewLbl"))}</dt><dd>${esc(t(i.autoRenew ? "yes" : "no"))}</dd>
       ${i.paidVia ? `<dt>${esc(t("paidVia"))}</dt><dd>${esc(i.paidVia)}</dd>` : ""}
       ${i.notes ? `<dt>${esc(t("notes"))}</dt><dd>${esc(i.notes)}</dd>` : ""}
     </dl>`;
   const isTrialActive = i.isTrial && (i.status || "active") === "active";
-  $("renewBtn").textContent = t(isTrialActive ? "keepPaying" : "renewed");
+  const isActiveItem = (i.status || "active") === "active";
+  $("renewBtn").textContent = t(isTrialActive ? "keepPaying" : (isOneOffPlan(i) && isActiveItem) ? "markDone" : (i.status === "done" ? "restore" : "renewed"));
+  renderChecklist(i);
   $("archiveBtn").textContent = t(i.status === "archived" ? "restore" : "archive");
   $("cancelItemBtn").textContent = t(i.status === "cancelled" ? "restore" : (isTrialActive ? "cancelTrial" : "cancelItem"));
   $("cancelLinkBtn").classList.toggle("hidden", !i.cancelUrl);
@@ -370,10 +389,46 @@ $("deleteBtn").addEventListener("click", () => {
   closeDialog($("detailDialog")); toast(t("deleted"));
 });
 
+// ---------- checklist ----------
+function renderChecklist(i) {
+  const list = Array.isArray(i.checklist) ? i.checklist : [];
+  $("checkList").innerHTML = list.length ? list.map((s, n) => `
+    <li class="${s.done ? "done" : ""}"><input type="checkbox" data-step="${n}" ${s.done ? "checked" : ""} aria-label="${esc(s.text)}">
+      <span>${esc(s.text)}</span><button type="button" data-del="${n}" aria-label="${esc(t("del"))}">×</button></li>`).join("")
+    : `<li class="muted">${esc(t("noSteps"))}</li>`;
+}
+function saveChecklist(list) {
+  const i = state.current;
+  i.checklist = list;
+  updateChecklist(state.user.uid, i.id, list);
+  renderChecklist(i);
+}
+$("checkList").addEventListener("change", e => {
+  const n = e.target.dataset.step; if (n === undefined) return;
+  const list = (state.current.checklist || []).map((s, k) => k === Number(n) ? { ...s, done: e.target.checked } : s);
+  saveChecklist(list);
+});
+$("checkList").addEventListener("click", e => {
+  const n = e.target.dataset.del; if (n === undefined) return;
+  saveChecklist((state.current.checklist || []).filter((s, k) => k !== Number(n)));
+});
+$("stepForm").addEventListener("submit", e => {
+  e.preventDefault();
+  const text = $("stepInput").value.trim(); if (!text) return;
+  const list = [...(state.current.checklist || []), { text, done: false }].slice(0, 20);
+  $("stepInput").value = "";
+  saveChecklist(list);
+});
+
 // ---------- renew / keep trial ----------
 const renewForm = $("renewForm");
 $("renewBtn").addEventListener("click", () => {
   const i = state.current;
+  if (i.status === "done") { setStatus(state.user.uid, i.id, "active"); closeDialog($("detailDialog")); toast(t("restored")); return; }
+  if (isOneOffPlan(i) && (i.status || "active") === "active") {
+    setStatus(state.user.uid, i.id, "done"); cancelForItem(i.id);
+    closeDialog($("detailDialog")); toast(t("markedDone")); return;
+  }
   const keepTrial = i.isTrial && (i.status || "active") === "active";
   state.renewMode = keepTrial ? "trial" : "renew";
   renewForm.reset();
@@ -397,6 +452,8 @@ renewForm.addEventListener("submit", e => {
     currency: (renewForm.currency.value || i.currency).toUpperCase(), note: renewForm.note.value
   }, newDue, opts);
   scheduleForItem({ ...i, dueDate: newDue, remindOn: remindOnFor(newDue, opts ? opts.leadDays : i.leadDays) });
+  // Recurring plans: untick the checklist for the next round
+  if (isPlan(i) && Array.isArray(i.checklist) && i.checklist.length) updateChecklist(state.user.uid, i.id, i.checklist.map(s => ({ ...s, done: false })));
   closeDialog($("renewDialog"));
   toast(t(opts ? "trialKept" : "renewedToast", { date: fmtDate(newDue) }));
 });
@@ -443,7 +500,7 @@ $("settingsBtn").addEventListener("click", () => {
   sf.emailReminders.checked = p.emailReminders !== false;
   $("accountInfo").textContent = (state.user.email || "") + " · " + t("plan") + ": " + (p.plan || "free");
   $("versionInfo").textContent = "RenewWise " + APP_VERSION + " · " + platformName();
-  fillRatesSection(); fillPushSection(); fillLockSection();
+  fillRatesSection(); fillPushSection(); fillLockSection(); fillPlansSection();
   openDialog($("settingsDialog"));
 });
 sf.country.addEventListener("change", () => {
@@ -471,6 +528,27 @@ sf.addEventListener("submit", e => {
   try { localStorage.setItem("rw-lang", sf.language.value); } catch (err) {}
   closeDialog($("settingsDialog")); toast(t("settingsSaved"));
 });
+// ---------- plans + share ----------
+function fillPlansSection() {
+  const plan = P().plan || "free";
+  $("planCurrent").textContent = t(plan === "owner" ? "planOwner" : plan === "premium" ? "planIsPremium" : "planIsFree");
+  $("freeList").innerHTML = tList("freeFeatures").map(f => `<li>${esc(f)}</li>`).join("");
+  $("premiumList").innerHTML = tList("premiumFeatures").map(f => `<li>${esc(f)}</li>`).join("");
+}
+function shareUrl() {
+  // The app's own address, e.g. https://renewwise.nduapps.com/
+  return location.origin + location.pathname.replace(/index\.html$/, "");
+}
+$("shareBtn").addEventListener("click", async () => {
+  const url = shareUrl(), text = t("shareText");
+  if (navigator.share) {
+    try { await navigator.share({ title: "RenewWise", text, url }); return; }
+    catch (err) { if (err && err.name === "AbortError") return; }
+  }
+  try { await navigator.clipboard.writeText(text + " " + url); toast(t("linkCopied"), 4000); }
+  catch (err) { toast(t("shareFailed", { url }), 8000); }
+});
+
 $("refreshRatesBtn").addEventListener("click", () => refreshRates(true));
 $("pushBtn").addEventListener("click", async () => {
   const r = await enablePush(state.user.uid);

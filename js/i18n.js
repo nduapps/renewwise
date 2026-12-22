@@ -18,7 +18,7 @@ const en = {
   template: "Start from a template", templateNone: "— None —", templateCountry: "Common in {country}", templateGlobal: "Popular services",
   name: "Name", namePh: "e.g. Practising licence", category: "Category", provider: "Provider", providerPh: "e.g. Cloudflare",
   cost: "Cost", costAfterTrial: "Price after trial", currency: "Currency", cycle: "Billing cycle", everyN: "Every N",
-  dueDate: "Next due / expiry date", trialEnds: "Trial ends on", leadDays: "Remind me (days before)",
+  dueDate: "Next due / expiry date", trialEnds: "Trial ends on", leadDays: "Remind me (days before; several allowed, e.g. 30, 7, 1)",
   remindPreview: "Reminder starts on {date}.",
   isTrial: "This is a free trial", autoRenew: "Renews automatically",
   paidVia: "Paid via", paidViaPh: "e.g. GTB card, bank transfer (no card numbers)",
@@ -77,7 +77,19 @@ const en = {
   catDues: "Dues/Society", catPersonal: "Personal", catOther: "Other",
   cyWeekly: "Weekly", cyMonthly: "Monthly", cyQuarterly: "Quarterly", cyAnnual: "Annual", cyMonths: "Every N months", cyYears: "Every N years",
   cyOneoff: "One-off expiry", everyNMonths: "Every {n} months", everyNYears: "Every {n} years", every1Month: "Every month", every1Year: "Every year",
-  digestTitle: "{n} renewal(s) need attention", version: "Version"
+  digestTitle: "{n} renewal(s) need attention", version: "Version",
+  cyOneoffPlan: "One-off date", catPlans: "Plans", templatePlans: "Plans and goals", targetDate: "Target date", budget: "Budget",
+  markDone: "Mark as done", markedDone: "Done", statusDone: "Done",
+  remindersPh: "e.g. 30, 7, 1", remindersPreview: "Reminders on {dates}.", remindersText: "On {dates}",
+  errReminders: "Reminder days: up to 5 numbers from 0 to 730, separated by commas (e.g. 30, 7, 1).",
+  checklist: "Checklist", addStep: "Add", stepPh: "Add a step, e.g. Compare prices", noSteps: "No steps yet.",
+  plansTitle: "Plans", planFree: "Free", planPremium: "Premium", comingSoon: "Coming soon",
+  planOwner: "Your plan: Owner. Every feature, free forever.", planIsFree: "Your plan: Free.", planIsPremium: "Your plan: Premium.",
+  premiumNote: "Premium arrives with the Play Store release. Everything in Free stays free.",
+  freeFeatures: ["Up to 15 items (no limit during the web-app stage)", "All cycles, one-off expiries and free trials", "Reminder days you choose for each item", "Works offline and syncs when online", "Daily push notification digest", "Totals in your home currency with automatic or your own exchange rates", "Plans and goals with target dates, several reminders and a checklist", "Templates, cancel links and price-change log", "Calendar (.ics) and Google Calendar", "App lock PIN and CSV export", "English and French"],
+  premiumFeatures: ["Unlimited items", "Daily overdue nags until each item is dealt with", "Household or team sharing, with who pays", "Receipt and certificate backup, with photo scanning", "Spend insights: yearly cost by category and unused subscriptions", "Custom categories, themes and PDF reports", "Later, as a paid add-on: WhatsApp or SMS reminders"],
+  shareApp: "Share RenewWise", shareText: "I use RenewWise to keep track of my licences, subscriptions and renewals, with reminders before anything expires. It's free:",
+  linkCopied: "Link copied. Paste it into WhatsApp, SMS or email.", shareFailed: "Could not share. The link is: {url}",
 };
 
 const fr = {
@@ -97,7 +109,7 @@ const fr = {
   template: "Partir d'un modèle", templateNone: "— Aucun —", templateCountry: "Courant en {country}", templateGlobal: "Services populaires",
   name: "Nom", namePh: "ex. Licence d'exercice", category: "Catégorie", provider: "Fournisseur", providerPh: "ex. Cloudflare",
   cost: "Montant", costAfterTrial: "Prix après l'essai", currency: "Devise", cycle: "Périodicité", everyN: "Tous les N",
-  dueDate: "Prochaine échéance / expiration", trialEnds: "Fin de l'essai le", leadDays: "Me rappeler (jours avant)",
+  dueDate: "Prochaine échéance / expiration", trialEnds: "Fin de l'essai le", leadDays: "Me rappeler (jours avant ; plusieurs possibles, ex. 30, 7, 1)",
   remindPreview: "Le rappel commence le {date}.",
   isTrial: "C'est un essai gratuit", autoRenew: "Renouvellement automatique",
   paidVia: "Payé par", paidViaPh: "ex. carte GTB, virement (pas de numéro de carte)",
@@ -156,7 +168,19 @@ const fr = {
   catDues: "Cotisations", catPersonal: "Personnel", catOther: "Autre",
   cyWeekly: "Hebdomadaire", cyMonthly: "Mensuel", cyQuarterly: "Trimestriel", cyAnnual: "Annuel", cyMonths: "Tous les N mois", cyYears: "Tous les N ans",
   cyOneoff: "Expiration unique", everyNMonths: "Tous les {n} mois", everyNYears: "Tous les {n} ans", every1Month: "Tous les mois", every1Year: "Tous les ans",
-  digestTitle: "{n} renouvellement(s) à traiter", version: "Version"
+  digestTitle: "{n} renouvellement(s) à traiter", version: "Version",
+  cyOneoffPlan: "Date unique", catPlans: "Projets", templatePlans: "Projets et objectifs", targetDate: "Date prévue", budget: "Budget",
+  markDone: "Marquer comme fait", markedDone: "Fait", statusDone: "Faits",
+  remindersPh: "ex. 30, 7, 1", remindersPreview: "Rappels le {dates}.", remindersText: "Le {dates}",
+  errReminders: "Jours de rappel : jusqu'à 5 nombres de 0 à 730, séparés par des virgules (ex. 30, 7, 1).",
+  checklist: "Étapes", addStep: "Ajouter", stepPh: "Ajouter une étape, ex. Comparer les prix", noSteps: "Aucune étape.",
+  plansTitle: "Formules", planFree: "Gratuit", planPremium: "Premium", comingSoon: "Bientôt",
+  planOwner: "Votre formule : Propriétaire. Toutes les fonctions, gratuites à vie.", planIsFree: "Votre formule : Gratuit.", planIsPremium: "Votre formule : Premium.",
+  premiumNote: "Premium arrive avec la sortie sur le Play Store. Tout ce qui est gratuit le reste.",
+  freeFeatures: ["Jusqu'à 15 éléments (sans limite pendant la phase web)", "Toutes les périodicités, expirations uniques et essais gratuits", "Jours de rappel choisis pour chaque élément", "Fonctionne hors ligne et se synchronise en ligne", "Notification push quotidienne", "Totaux dans votre devise avec taux automatiques ou personnels", "Projets et objectifs avec date prévue, plusieurs rappels et étapes", "Modèles, liens de résiliation et historique des prix", "Agenda (.ics) et Google Agenda", "Code PIN et export CSV", "Anglais et français"],
+  premiumFeatures: ["Éléments illimités", "Relances quotidiennes en cas de retard", "Partage foyer ou équipe, avec qui paie", "Sauvegarde des reçus et certificats, avec scan photo", "Analyse des dépenses : coût annuel par catégorie et abonnements inutilisés", "Catégories personnalisées, thèmes et rapports PDF", "Plus tard, en option payante : rappels WhatsApp ou SMS"],
+  shareApp: "Partager RenewWise", shareText: "J'utilise RenewWise pour suivre mes licences, abonnements et renouvellements, avec des rappels avant chaque échéance. C'est gratuit :",
+  linkCopied: "Lien copié. Collez-le dans WhatsApp, un SMS ou un e-mail.", shareFailed: "Partage impossible. Le lien : {url}",
 };
 
 export const LANGS = { en, fr };
@@ -172,6 +196,12 @@ export function t(key, vars) {
   let s = (LANGS[current] && LANGS[current][key]) || en[key] || key;
   if (vars) Object.keys(vars).forEach(k => { s = s.split("{" + k + "}").join(vars[k]); });
   return s;
+}
+
+// Returns a list (array) value for the current language
+export function tList(key) {
+  const v = (LANGS[current] && LANGS[current][key]) || en[key];
+  return Array.isArray(v) ? v : [];
 }
 
 // Fills every element marked data-i18n / data-i18n-ph / data-i18n-aria

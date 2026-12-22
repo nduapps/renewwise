@@ -94,10 +94,28 @@ export const SERVICES = [
   { name: "SSL certificate", category: "Tech/Domains", cycle: "annual", leadDays: 30, currency: "USD" }
 ];
 
+// Plans and goals: one-off target dates with several reminders and a starter checklist
+export const PLANS = [
+  { name: "Planned purchase", category: "Plans", cycle: "oneoff", reminders: [180, 30, 7],
+    checklist: ["Set a budget", "Start saving", "Compare prices and sellers", "Buy"] },
+  { name: "Event / celebration", category: "Plans", cycle: "oneoff", reminders: [90, 30, 7],
+    checklist: ["Fix the date and venue", "Make the guest list", "Send invitations", "Confirm food and logistics"] },
+  { name: "Trip / travel", category: "Plans", cycle: "oneoff", reminders: [90, 30, 7],
+    checklist: ["Check passport and visa", "Book transport", "Book accommodation", "Pack"] },
+  { name: "Exam / application deadline", category: "Plans", cycle: "oneoff", reminders: [60, 14, 3],
+    checklist: ["Gather documents", "Prepare / study", "Submit"] },
+  { name: "Project milestone", category: "Plans", cycle: "oneoff", reminders: [30, 7, 1],
+    checklist: ["Agree the scope", "Do the work", "Review", "Deliver"] },
+  { name: "Savings target date", category: "Plans", cycle: "oneoff", reminders: [90, 30, 7],
+    checklist: ["Set the target amount", "Set a monthly amount", "Check progress"] },
+  { name: "Anniversary / birthday", category: "Plans", cycle: "annual", reminders: [14, 3],
+    checklist: ["Plan a gift or outing"] }
+];
+
 export function templatesFor(countryName) {
   const c = countryByName(countryName);
   const local = c && BY_COUNTRY[c.code] ? BY_COUNTRY[c.code] : [];
-  return { local: [...local, ...GENERIC], services: SERVICES };
+  return { local: [...local, ...GENERIC], services: SERVICES, plans: PLANS };
 }
 
 // All common currency codes for the currency box
