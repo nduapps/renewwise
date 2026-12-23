@@ -19,7 +19,7 @@ import { buildIcs, buildCsv, googleCalendarUrl, download } from "./files.js";
 import { lockEnabled, setPin, removePin, checkPin, validPin, watchBackground } from "./lock.js";
 import { enablePush, pushEnabledHere, pushSupported, pushKeyMissing, testNotification } from "./push.js";
 
-const APP_VERSION = "2.2.3";
+const APP_VERSION = "2.2.4";
 
 const CATEGORIES = {
   "Professional": ["🎓", "catProfessional"], "Vehicle": ["🚗", "catVehicle"], "Tech/Domains": ["🌐", "catTech"],
@@ -705,4 +705,48 @@ let startLang = detectLang();
 try { startLang = localStorage.getItem("rw-lang") || startLang; } catch (e) {}
 applyLanguage(startLang);
 if (configMissing) toast(t("setupNeeded"), 6000);
-if (canUseServiceWorker()) navigator.serviceWorker.register("sw.js").catch(err => console.warn("Service worker:", err));
+// ---------- updates: show a Reload bar when a new version has downloaded ----------
+let swReg = null, waitingWorker = null, reloading = false;
+function showUpdateBar(worker) {
+  waitingWorker = worker;
+  $("updateBar").classList.remove("hidden");
+}
+function watchForUpdates(reg) {
+  swReg = reg;
+  if (reg.waiting && navigator.serviceWorker.controller) showUpdateBar(reg.waiting);
+  reg.addEventListener("updatefound", () => {
+    const nw = reg.installing;
+    if (!nw) return;
+    nw.addEventListener("statechange", () => {
+      if (nw.state === "installed" && navigator.serviceWorker.controller) showUpdateBar(nw);
+    });
+  });
+  // Look for a new version when the app opens, when it comes back to the screen, and every hour
+  const check = () => { if (navigator.onLine) reg.update().catch(() => {}); };
+  check();
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) check(); });
+  setInterval(check, 60 * 60 * 1000);
+}
+if (canUseServiceWorker()) {
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (reloading) return;
+    reloading = true;
+    location.reload();
+  });
+  navigator.serviceWorker.register("sw.js").then(watchForUpdates).catch(err => console.warn("Service worker:", err));
+}
+$("reloadBtn").addEventListener("click", () => {
+  $("updateBar").classList.add("hidden");
+  if (waitingWorker) waitingWorker.postMessage({ type: "SKIP_WAITING" });
+  else location.reload();
+});
+$("checkUpdateBtn").addEventListener("click", async () => {
+  if (!swReg) { location.reload(); return; }
+  if (!navigator.onLine) { toast(t("offline")); return; }
+  toast(t("checkingUpdates"));
+  try { await swReg.update(); } catch (e) {}
+  setTimeout(() => {
+    if (swReg.waiting || swReg.installing) { closeDialog($("settingsDialog")); if (swReg.waiting) showUpdateBar(swReg.waiting); }
+    else toast(t("upToDate", { v: APP_VERSION }));
+  }, 2500);
+});
