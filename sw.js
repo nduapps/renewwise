@@ -1,6 +1,7 @@
 // sw.js - lets the web app open with no internet. Not used inside the Android app.
 // Change CACHE_VERSION whenever you upload new files, so phones pick up the update.
-const CACHE_VERSION = "renewwise-v2.2.3";
+// Phones then show a "New version ready – Reload" bar; tapping Reload switches to the new files.
+const CACHE_VERSION = "renewwise-v2.2.4";
 const APP_SHELL = [
   "./", "index.html", "styles.css", "manifest.json", "firebase-config.js",
   "privacy.html", "delete-account.html",
@@ -10,8 +11,14 @@ const APP_SHELL = [
   "icons/icon-192.png", "icons/icon-512.png", "icons/icon-maskable-512.png"
 ];
 
+// Download every file fresh from the server (cache: "reload" skips the browser's own short-term cache,
+// which could otherwise mix old and new files). The new version then waits until the user taps Reload.
 self.addEventListener("install", event => {
-  event.waitUntil(caches.open(CACHE_VERSION).then(c => c.addAll(APP_SHELL)).then(() => self.skipWaiting()));
+  event.waitUntil(caches.open(CACHE_VERSION).then(c => c.addAll(APP_SHELL.map(u => new Request(u, { cache: "reload" })))));
+});
+
+self.addEventListener("message", event => {
+  if (event.data && event.data.type === "SKIP_WAITING") self.skipWaiting();
 });
 
 self.addEventListener("activate", event => {
@@ -29,7 +36,7 @@ self.addEventListener("fetch", event => {
   if (url.origin !== self.location.origin) return;
   event.respondWith(
     caches.match(req, { ignoreSearch: true }).then(cached => {
-      const network = fetch(req).then(res => {
+      const network = fetch(req, { cache: "no-cache" }).then(res => {
         if (res && res.ok) {
           const copy = res.clone();
           caches.open(CACHE_VERSION).then(c => c.put(req, copy));

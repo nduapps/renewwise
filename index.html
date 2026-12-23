@@ -71,9 +71,12 @@
   <dialog id="itemDialog" class="sheet">
     <form id="itemForm" method="dialog" novalidate>
       <h2 id="itemFormTitle"></h2>
-      <div id="templateWrap" class="row">
+      <div id="templateWrap">
         <label><span data-i18n="template"></span><select id="templateGroup"></select></label>
-        <label id="templateItemWrap" class="hidden"><span data-i18n="templatePick"></span><select id="templateSelect"></select></label>
+        <div class="row">
+          <label id="templateItemWrap" class="hidden"><span data-i18n="templatePick"></span><select id="templateSelect"></select></label>
+          <label id="serviceWrap" class="hidden"><span data-i18n="templateService"></span><select id="serviceSelect"></select></label>
+        </div>
       </div>
       <label><span data-i18n="name"></span><input name="name" required maxlength="80" data-i18n-ph="namePh"></label>
       <div class="row">
@@ -231,6 +234,7 @@
         <button type="button" class="btn danger" id="deleteAccountBtn" data-i18n="deleteAccount"></button>
       </div>
       <p class="small muted" id="versionInfo"></p>
+      <button type="button" class="btn" id="checkUpdateBtn" data-i18n="checkUpdates"></button>
     </form>
   </dialog>
 
@@ -257,6 +261,11 @@
       <button type="submit" class="btn primary big" data-i18n="unlock"></button>
       <p><a href="#" id="forgotPin" class="small" data-i18n="forgotPin"></a></p>
     </form>
+  </div>
+
+  <div id="updateBar" class="update-bar hidden" role="status">
+    <span data-i18n="updateReady"></span>
+    <button type="button" class="btn primary" id="reloadBtn" data-i18n="reload"></button>
   </div>
 
   <div id="toast" class="toast hidden" role="status"></div>
