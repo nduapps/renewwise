@@ -24,104 +24,109 @@ export function countryByName(name) {
   return COUNTRIES.find(c => c.name === name) || null;
 }
 
-// Templates, grouped by type. All are worldwide; examples in brackets help people recognise them.
-// labelKey is translated in i18n.js. Prices are left for the user because they vary.
-const V = "Vehicle", P_ = "Personal", PR = "Professional", T = "Tech/Domains", S = "Software", U = "Utilities", D = "Dues/Society", PL = "Plans";
+// Templates in 3 levels: Template type > Template (subheading) > Service / item.
+// A template sets the defaults (category, cycle, reminders); an item fills the name and may override them.
+// Names: { en, fr }. Items may be a plain string (name only) or an object with overrides.
+const V = "Vehicle", PE = "Personal", PR = "Professional", T = "Tech/Domains", S = "Software", U = "Utilities", D = "Dues/Society", PL = "Plans", O = "Other";
+const n = (en, fr) => ({ en, fr: fr || en });
 
 export const TEMPLATE_GROUPS = [
-  { key: "vehicle", labelKey: "tgVehicle", items: [
-    { name: "Vehicle licence / registration", category: V, cycle: "annual", reminders: [30, 7] },
-    { name: "Roadworthiness / inspection (e.g. MOT)", category: V, cycle: "annual", reminders: [30, 7] },
-    { name: "Vehicle insurance", category: V, cycle: "annual", reminders: [30, 7] },
-    { name: "Vehicle tax", category: V, cycle: "annual", reminders: [30, 7] },
-    { name: "Commercial vehicle permit", category: V, cycle: "annual", reminders: [30, 7] },
-    { name: "Car service / maintenance", category: V, cycle: "months", everyN: 6, reminders: [14] },
-    { name: "Parking or toll pass", category: V, cycle: "monthly", reminders: [3] }
+  { key: "entertainment", name: n("Entertainment, Media and Gaming", "Divertissement, médias et jeux"), templates: [
+    { name: n("Video streaming", "Streaming vidéo"), category: PE, cycle: "monthly", reminders: [1], items: [
+      { name: "Netflix", provider: "Netflix", cancelUrl: "https://www.netflix.com/account" }, "Amazon Prime Video", "Disney+", "Showmax",
+      { name: "YouTube Premium", provider: "Google", cancelUrl: "https://www.youtube.com/paid_memberships" }, "Apple TV+"] },
+    { name: n("Pay TV", "Télévision payante"), category: U, cycle: "monthly", reminders: [1], items: ["DStv", "GOtv", "StarTimes", "Sky"] },
+    { name: n("Music and audio", "Musique et audio"), category: PE, cycle: "monthly", reminders: [1], items: [
+      { name: "Spotify", provider: "Spotify", cancelUrl: "https://www.spotify.com/account/overview/" }, "Apple Music", "Boomplay", "Audiomack", "Audible"] },
+    { name: n("News and reading", "Presse et lecture"), category: PE, cycle: "monthly", reminders: [1], items: ["Newspaper", "Magazine", "Kindle Unlimited", "Medium", "Substack"] },
+    { name: n("Gaming", "Jeux vidéo"), category: PE, cycle: "monthly", reminders: [1], items: ["PlayStation Plus", "Xbox Game Pass", "Nintendo Switch Online"] },
+    { name: n("Creator support and dating", "Soutien aux créateurs et rencontres"), category: PE, cycle: "monthly", reminders: [1], items: ["Patreon", "Tinder", "Bumble"] }
   ] },
-  { key: "identity", labelKey: "tgIdentity", items: [
-    { name: "Passport", category: P_, cycle: "oneoff", reminders: [180, 60] },
-    { name: "Visa / residence permit", category: P_, cycle: "oneoff", reminders: [90, 30] },
-    { name: "Driving licence", category: V, cycle: "years", everyN: 5, reminders: [60, 14] },
-    { name: "National ID card", category: P_, cycle: "oneoff", reminders: [60] }
+  { key: "software", name: n("Software, Cloud and Digital Tools", "Logiciels, cloud et outils numériques"), templates: [
+    { name: n("Productivity", "Productivité"), category: S, cycle: "monthly", reminders: [1], items: [
+      { name: "Microsoft 365", provider: "Microsoft", cycle: "annual", reminders: [7], cancelUrl: "https://account.microsoft.com/services" },
+      "Google Workspace", "Notion", { name: "Zoom", provider: "Zoom", cancelUrl: "https://zoom.us/billing" }] },
+    { name: n("AI tools", "Outils d'IA"), category: S, cycle: "monthly", reminders: [1], items: ["Claude", "ChatGPT", "Gemini"] },
+    { name: n("Cloud storage", "Stockage en ligne"), category: S, cycle: "monthly", reminders: [1], items: [
+      { name: "Google One", provider: "Google", cancelUrl: "https://one.google.com/settings" }, "iCloud+", "Dropbox"] },
+    { name: n("Design and creative", "Design et création"), category: S, cycle: "monthly", reminders: [3], items: [
+      { name: "Adobe Creative Cloud", provider: "Adobe", cancelUrl: "https://account.adobe.com/plans" }, { name: "Canva", cycle: "annual", reminders: [7] }, "CapCut"] },
+    { name: n("Security", "Sécurité"), category: S, cycle: "annual", reminders: [7], items: ["Antivirus", "VPN", "Password manager"] },
+    { name: n("Websites and developers", "Sites web et développeurs"), category: T, cycle: "annual", reminders: [30, 7], currency: "USD", items: [
+      "Domain name", "Web hosting", { name: "Cloudflare", provider: "Cloudflare", cancelUrl: "https://dash.cloudflare.com/" },
+      { name: "GitHub", provider: "GitHub", cycle: "monthly", reminders: [3] }, { name: "Apple Developer Program", provider: "Apple" }] },
+    { name: n("Business software", "Logiciels d'entreprise"), category: S, cycle: "monthly", reminders: [3], items: ["QuickBooks", "Shopify", "Mailchimp", "Salesforce"] }
   ] },
-  { key: "professional", labelKey: "tgProfessional", items: [
-    { name: "Professional practising licence", category: PR, cycle: "annual", reminders: [60, 30, 7] },
-    { name: "Professional association dues", category: D, cycle: "annual", reminders: [30, 7] },
-    { name: "Continuing professional development (CPD)", category: PR, cycle: "annual", reminders: [90, 30] },
-    { name: "Certification renewal", category: PR, cycle: "years", everyN: 3, reminders: [90, 30] },
-    { name: "Business registration / annual return", category: PR, cycle: "annual", reminders: [30, 7] },
-    { name: "School / tuition fees", category: P_, cycle: "months", everyN: 4, reminders: [30, 7] }
+  { key: "utilities", name: n("Utilities, Telecoms and Home", "Factures, télécoms et maison"), templates: [
+    { name: n("Internet and phone", "Internet et téléphone"), category: U, cycle: "monthly", reminders: [1], items: ["Data plan", "Airtime bundle", "Fibre broadband", "Starlink"] },
+    { name: n("Utilities", "Factures"), category: U, cycle: "monthly", reminders: [3], items: ["Electricity", "Water", "Gas", "Waste collection"] },
+    { name: n("Housing", "Logement"), category: PE, cycle: "annual", reminders: [60, 30], items: [
+      "Rent", "Service charge", "Estate dues", { name: "Mortgage", cycle: "monthly", reminders: [3] }] },
+    { name: n("Home services", "Services à domicile"), category: U, cycle: "monthly", reminders: [3], items: [
+      "Security monitoring", "Cleaning", { name: "Pest control", cycle: "quarterly", reminders: [7] }, { name: "Generator or solar maintenance", cycle: "quarterly", reminders: [7] }] }
   ] },
-  { key: "home", labelKey: "tgHome", items: [
-    { name: "Rent / lease renewal", category: P_, cycle: "annual", reminders: [60, 30] },
-    { name: "Electricity / prepaid meter", category: U, cycle: "monthly", reminders: [3] },
-    { name: "Internet / broadband", category: U, cycle: "monthly", reminders: [3] },
-    { name: "Mobile data / phone plan", category: U, cycle: "monthly", reminders: [1] },
-    { name: "Cable / satellite TV (e.g. DStv, Sky)", category: U, cycle: "monthly", reminders: [1] },
-    { name: "Water / waste bill", category: U, cycle: "monthly", reminders: [3] },
-    { name: "TV licence", category: U, cycle: "annual", reminders: [30] }
+  { key: "finance", name: n("Finance, Insurance and Legal Renewals", "Finance, assurances et renouvellements légaux"), templates: [
+    { name: n("Insurance", "Assurances"), category: PE, cycle: "annual", reminders: [30, 7], items: [
+      "Health insurance", "Life insurance", { name: "Motor insurance", category: V }, "Home insurance",
+      { name: "Travel insurance", cycle: "oneoff", reminders: [14] }, { name: "Business insurance", category: PR }] },
+    { name: n("Financial services", "Services financiers"), category: O, cycle: "monthly", reminders: [3], items: [
+      { name: "Bank card fee", cycle: "annual", reminders: [14] }, "Investment platform", "Credit monitoring", "Accounting services"] },
+    { name: n("Personal documents", "Documents personnels"), category: PE, cycle: "oneoff", reminders: [180, 60], items: [
+      "Passport", { name: "Driver's licence", category: V, reminders: [60, 14] }, { name: "Visa", reminders: [90, 30] }, { name: "Residence permit", reminders: [90, 30] }] },
+    { name: n("Vehicle papers", "Papiers du véhicule"), category: V, cycle: "annual", reminders: [30, 7], items: [
+      "Vehicle licence", "Roadworthiness certificate", "Third-party insurance", "Tinted glass permit"] },
+    { name: n("Business compliance", "Conformité d'entreprise"), category: PR, cycle: "annual", reminders: [60, 30, 7], items: [
+      "CAC annual returns", "Tax filing", { name: "Trademark renewal", cycle: "years", everyN: 10, reminders: [180, 60] },
+      { name: "NAFDAC registration", cycle: "years", everyN: 5, reminders: [180, 60] }, "Premises permit"] }
   ] },
-  { key: "insurance", labelKey: "tgInsurance", items: [
-    { name: "Health insurance", category: P_, cycle: "annual", reminders: [30, 7] },
-    { name: "Life insurance", category: P_, cycle: "annual", reminders: [30] },
-    { name: "Home / contents insurance", category: P_, cycle: "annual", reminders: [30] },
-    { name: "Travel insurance", category: P_, cycle: "oneoff", reminders: [14] },
-    { name: "Gadget / phone insurance", category: P_, cycle: "monthly", reminders: [1] }
+  { key: "education", name: n("Education, Professional and Memberships", "Éducation, profession et adhésions"), templates: [
+    { name: n("Online learning", "Formation en ligne"), category: S, cycle: "monthly", reminders: [1], items: ["Coursera", "Udemy", "LinkedIn Learning", "Duolingo", "Skillshare"] },
+    { name: n("School", "École"), category: PE, cycle: "months", everyN: 4, reminders: [30, 7], items: [
+      "Tuition", { name: "School portal", cycle: "annual", reminders: [14] }, { name: "Exam preparation", cycle: "monthly", reminders: [3] }, { name: "Tutoring", cycle: "monthly", reminders: [3] }] },
+    { name: n("Professional", "Profession"), category: PR, cycle: "annual", reminders: [60, 30, 7], items: [
+      "Annual practising licence", "Professional body dues", "Indemnity cover", "CPD programme"] },
+    { name: n("Research", "Recherche"), category: PR, cycle: "annual", reminders: [30, 7], items: [
+      "Journal subscription", "UpToDate", "Scopus", "Reference software", "Statistics software"] },
+    { name: n("Associations", "Associations"), category: D, cycle: "annual", reminders: [30], items: [
+      "Alumni body", { name: "Union dues", cycle: "monthly", reminders: [3] }, "Club", { name: "Cooperative", cycle: "monthly", reminders: [3] },
+      { name: "Religious or charity pledge", cycle: "monthly", reminders: [3] }] }
   ] },
-  { key: "video", labelKey: "tgVideo", items: [
-    { name: "Netflix", category: P_, cycle: "monthly", reminders: [1], provider: "Netflix", cancelUrl: "https://www.netflix.com/account" },
-    { name: "YouTube Premium", category: P_, cycle: "monthly", reminders: [1], provider: "Google", cancelUrl: "https://www.youtube.com/paid_memberships" },
-    { name: "Amazon Prime Video", category: P_, cycle: "monthly", reminders: [1], provider: "Amazon" },
-    { name: "Disney+", category: P_, cycle: "monthly", reminders: [1], provider: "Disney" },
-    { name: "Showmax", category: P_, cycle: "monthly", reminders: [1], provider: "Showmax" },
-    { name: "Apple TV+", category: P_, cycle: "monthly", reminders: [1], provider: "Apple" }
+  { key: "health", name: n("Health, Fitness and Personal Care", "Santé, forme et soins personnels"), templates: [
+    { name: n("Healthcare", "Santé"), category: PE, cycle: "annual", reminders: [30, 7], items: [
+      "HMO plan", { name: "Telemedicine", cycle: "monthly", reminders: [3] }, { name: "Repeat medicines", cycle: "monthly", reminders: [5] }, "Routine check-up"] },
+    { name: n("Fitness", "Forme"), category: PE, cycle: "monthly", reminders: [1], items: ["Gym membership", "Strava", "Fitbit Premium", "Peloton"] },
+    { name: n("Wellbeing", "Bien-être"), category: PE, cycle: "monthly", reminders: [1], items: [
+      { name: "Calm", cycle: "annual", reminders: [7] }, "Headspace", "Therapy platform", "Sleep or nutrition app"] },
+    { name: n("Personal care", "Soins personnels"), category: PE, cycle: "monthly", reminders: [3], items: ["Razors", "Skincare", "Contact lenses", "Salon or spa membership"] }
   ] },
-  { key: "music", labelKey: "tgMusic", items: [
-    { name: "Spotify", category: P_, cycle: "monthly", reminders: [1], provider: "Spotify", cancelUrl: "https://www.spotify.com/account/overview/" },
-    { name: "Apple Music", category: P_, cycle: "monthly", reminders: [1], provider: "Apple" },
-    { name: "YouTube Music", category: P_, cycle: "monthly", reminders: [1], provider: "Google", cancelUrl: "https://www.youtube.com/paid_memberships" },
-    { name: "Audible / audiobooks", category: P_, cycle: "monthly", reminders: [1], provider: "Audible" },
-    { name: "Boomplay", category: P_, cycle: "monthly", reminders: [1], provider: "Boomplay" }
+  { key: "lifestyle", name: n("Shopping, Food, Transport and Lifestyle", "Achats, alimentation, transport et loisirs"), templates: [
+    { name: n("Shopping", "Achats"), category: PE, cycle: "monthly", reminders: [3], items: [
+      { name: "Amazon Prime", provider: "Amazon", cycle: "annual", reminders: [7] }, { name: "Costco", cycle: "annual", reminders: [14] }, "Subscription box", "Clothing rental"] },
+    { name: n("Food", "Alimentation"), category: PE, cycle: "monthly", reminders: [1], items: ["Meal kit", "Grocery delivery", "Coffee", "Water delivery", "Uber One"] },
+    { name: n("Transport", "Transport"), category: V, cycle: "monthly", reminders: [3], items: [
+      "Public transport pass", "Car leasing", { name: "Parking permit", cycle: "annual", reminders: [14] }, "Toll pass", { name: "Vehicle tracking", cycle: "annual", reminders: [14] }] },
+    { name: n("Family and pets", "Famille et animaux"), category: PE, cycle: "monthly", reminders: [3], items: [
+      "Childcare", "Nappies", "Toy box", "Pet food", { name: "Pet insurance", cycle: "annual", reminders: [30] }] },
+    { name: n("Travel and leisure", "Voyages et loisirs"), category: PE, cycle: "annual", reminders: [14], items: [
+      "Airport lounge access", "Airline club", "Timeshare", "Museum or park pass"] }
   ] },
-  { key: "software", labelKey: "tgSoftware", items: [
-    { name: "Microsoft 365", category: S, cycle: "annual", reminders: [7], provider: "Microsoft", cancelUrl: "https://account.microsoft.com/services" },
-    { name: "Google One storage", category: S, cycle: "monthly", reminders: [1], provider: "Google", cancelUrl: "https://one.google.com/settings" },
-    { name: "iCloud+", category: S, cycle: "monthly", reminders: [1], provider: "Apple" },
-    { name: "Adobe Creative Cloud", category: S, cycle: "monthly", reminders: [3], provider: "Adobe", cancelUrl: "https://account.adobe.com/plans" },
-    { name: "Canva Pro", category: S, cycle: "annual", reminders: [7], provider: "Canva" },
-    { name: "Zoom", category: S, cycle: "monthly", reminders: [1], provider: "Zoom", cancelUrl: "https://zoom.us/billing" },
-    { name: "Antivirus / VPN", category: S, cycle: "annual", reminders: [7] },
-    { name: "AI assistant subscription", category: S, cycle: "monthly", reminders: [1] }
+  { key: "other", name: n("Others / Custom", "Autres / personnalisé"), templates: [
+    { name: n("Custom item", "Élément personnalisé"), custom: true, category: O, cycle: "annual", reminders: [7], items: [] }
   ] },
-  { key: "web", labelKey: "tgWeb", items: [
-    { name: "Domain name", category: T, cycle: "annual", reminders: [30, 7], currency: "USD" },
-    { name: "Web hosting", category: T, cycle: "annual", reminders: [30, 7], currency: "USD" },
-    { name: "SSL certificate", category: T, cycle: "annual", reminders: [30], currency: "USD" },
-    { name: "Email service (e.g. Google Workspace)", category: T, cycle: "monthly", reminders: [3], currency: "USD" },
-    { name: "Developer account (e.g. Google Play, Apple)", category: T, cycle: "annual", reminders: [30], currency: "USD" }
-  ] },
-  { key: "memberships", labelKey: "tgMemberships", items: [
-    { name: "Gym / fitness", category: P_, cycle: "monthly", reminders: [1] },
-    { name: "Club / association membership", category: D, cycle: "annual", reminders: [30] },
-    { name: "Cooperative / thrift contribution", category: D, cycle: "monthly", reminders: [3] },
-    { name: "Church / charity pledge", category: D, cycle: "monthly", reminders: [3] },
-    { name: "Shopping membership (e.g. Amazon Prime)", category: P_, cycle: "annual", reminders: [7] },
-    { name: "Newspaper / magazine", category: P_, cycle: "monthly", reminders: [1] }
-  ] },
-  { key: "plans", labelKey: "tgPlans", items: [
-    { name: "Planned purchase", category: PL, cycle: "oneoff", reminders: [180, 30, 7],
+  { key: "plans", name: n("Plans and goals", "Projets et objectifs"), templates: [
+    { name: n("Planned purchase", "Achat prévu"), category: PL, cycle: "oneoff", reminders: [180, 30, 7],
       checklist: ["Set a budget", "Start saving", "Compare prices and sellers", "Buy"] },
-    { name: "Event / celebration", category: PL, cycle: "oneoff", reminders: [90, 30, 7],
+    { name: n("Event / celebration", "Événement / fête"), category: PL, cycle: "oneoff", reminders: [90, 30, 7],
       checklist: ["Fix the date and venue", "Make the guest list", "Send invitations", "Confirm food and logistics"] },
-    { name: "Trip / travel", category: PL, cycle: "oneoff", reminders: [90, 30, 7],
+    { name: n("Trip / travel", "Voyage"), category: PL, cycle: "oneoff", reminders: [90, 30, 7],
       checklist: ["Check passport and visa", "Book transport", "Book accommodation", "Pack"] },
-    { name: "Exam / application deadline", category: PL, cycle: "oneoff", reminders: [60, 14, 3],
+    { name: n("Exam / application deadline", "Examen / date limite de candidature"), category: PL, cycle: "oneoff", reminders: [60, 14, 3],
       checklist: ["Gather documents", "Prepare / study", "Submit"] },
-    { name: "Project milestone", category: PL, cycle: "oneoff", reminders: [30, 7, 1],
+    { name: n("Project milestone", "Étape de projet"), category: PL, cycle: "oneoff", reminders: [30, 7, 1],
       checklist: ["Agree the scope", "Do the work", "Review", "Deliver"] },
-    { name: "Savings target date", category: PL, cycle: "oneoff", reminders: [90, 30, 7],
+    { name: n("Savings target date", "Objectif d'épargne"), category: PL, cycle: "oneoff", reminders: [90, 30, 7],
       checklist: ["Set the target amount", "Set a monthly amount", "Check progress"] },
-    { name: "Anniversary / birthday", category: PL, cycle: "annual", reminders: [14, 3],
+    { name: n("Anniversary / birthday", "Anniversaire"), category: PL, cycle: "annual", reminders: [14, 3],
       checklist: ["Plan a gift or outing"] }
   ] }
 ];

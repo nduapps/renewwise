@@ -19,7 +19,7 @@ import { buildIcs, buildCsv, googleCalendarUrl, download } from "./files.js";
 import { lockEnabled, setPin, removePin, checkPin, validPin, watchBackground } from "./lock.js";
 import { enablePush, pushEnabledHere, pushSupported, pushKeyMissing, testNotification } from "./push.js";
 
-const APP_VERSION = "2.2.1";
+const APP_VERSION = "2.2.3";
 
 const CATEGORIES = {
   "Professional": ["🎓", "catProfessional"], "Vehicle": ["🚗", "catVehicle"], "Tech/Domains": ["🌐", "catTech"],
@@ -216,39 +216,59 @@ $("lists").addEventListener("click", e => { const b = e.target.closest(".item");
 
 // ---------- item form ----------
 const form = $("itemForm");
-let templates = [];
+let templates = [], services = [];
+const nm = x => (x && typeof x === "object" && x.en) ? (x[getLang()] || x.en) : x;   // name in the current language
+const asItem = x => typeof x === "string" ? { name: x } : x;
 
-// Step 1: choose a group (Vehicle, Video streaming…). Step 2: choose a template in that group.
+// Level 1: Template type. Level 2: Template (subheading). Level 3: Service / item.
 function fillTemplates() {
   $("templateGroup").innerHTML = `<option value="">${esc(t("templateNone"))}</option>` +
-    TEMPLATE_GROUPS.map(g => `<option value="${esc(g.key)}">${esc(t(g.labelKey))}</option>`).join("");
-  $("templateSelect").innerHTML = "";
-  $("templateItemWrap").classList.add("hidden");
-  templates = [];
+    TEMPLATE_GROUPS.map(g => `<option value="${esc(g.key)}">${esc(nm(g.name))}</option>`).join("");
+  $("templateSelect").innerHTML = ""; $("serviceSelect").innerHTML = "";
+  $("templateItemWrap").classList.add("hidden"); $("serviceWrap").classList.add("hidden");
+  templates = []; services = [];
+}
+function applyTemplate(tp, it) {
+  const v = { ...tp, ...(it || {}) };
+  form.category.value = v.category || "Other";
+  form.cycle.value = v.cycle || "annual";
+  form.everyN.value = v.everyN || 1;
+  form.leadDays.value = (v.reminders || [defaultLeadDays(v.cycle, v.everyN)]).join(", ");
+  form.leadDays.dataset.touched = "1";
+  form.currency.value = v.currency || home();
+  form.provider.value = (it && it.provider) || "";
+  form.cancelUrl.value = (it && it.cancelUrl) || "";
+  state.templateChecklist = v.checklist ? v.checklist.map(text => ({ text, done: false })) : null;
+  updateFormHelpers(false);
 }
 $("templateGroup").addEventListener("change", () => {
   const g = TEMPLATE_GROUPS.find(x => x.key === $("templateGroup").value);
-  templates = g ? g.items : [];
+  templates = g ? g.templates : [];
   $("templateSelect").innerHTML = `<option value="">${esc(t("templateChoose"))}</option>` +
-    templates.map((tp, i) => `<option value="${i}">${esc(tp.name)}</option>`).join("");
+    templates.map((tp, i) => `<option value="${i}">${esc(nm(tp.name))}</option>`).join("");
   $("templateItemWrap").classList.toggle("hidden", !g);
+  $("serviceWrap").classList.add("hidden"); services = [];
 });
 $("templateSelect").addEventListener("change", () => {
   const tp = templates[Number($("templateSelect").value)];
+  services = tp && tp.items ? tp.items.map(asItem) : [];
+  $("serviceSelect").innerHTML = `<option value="">${esc(t("templateChoose"))}</option>` +
+    services.map((it, i) => `<option value="${i}">${esc(it.name)}</option>`).join("");
+  $("serviceWrap").classList.toggle("hidden", !services.length);
   if (!tp) return;
-  form.name.value = tp.name;
-  form.category.value = tp.category || "Other";
-  form.provider.value = tp.provider || "";
-  form.cycle.value = tp.cycle || "annual";
-  form.everyN.value = tp.everyN || 1;
-  form.leadDays.value = (tp.reminders || [tp.leadDays ?? defaultLeadDays(tp.cycle, tp.everyN)]).join(", ");
-  form.leadDays.dataset.touched = "1";
-  state.templateChecklist = tp.checklist ? tp.checklist.map(text => ({ text, done: false })) : null;
-  form.currency.value = tp.currency || home();
-  form.cancelUrl.value = tp.cancelUrl || "";
-  updateFormHelpers(false);
+  applyTemplate(tp, null);
+  if (tp.custom) { form.name.value = ""; form.name.focus(); }
+  else if (!form.name.value || state.nameFromTemplate) { form.name.value = nm(tp.name); state.nameFromTemplate = true; }
+});
+$("serviceSelect").addEventListener("change", () => {
+  const tp = templates[Number($("templateSelect").value)];
+  const it = services[Number($("serviceSelect").value)];
+  if (!tp || !it) return;
+  applyTemplate(tp, it);
+  form.name.value = it.name; state.nameFromTemplate = true;
   form.dueDate.focus();
 });
+form.name.addEventListener("input", () => { state.nameFromTemplate = false; });
 
 function updateFormHelpers(resetLead) {
   const cycle = form.cycle.value, trial = form.isTrial.checked;
@@ -288,7 +308,7 @@ function openItemForm(item) {
   form.dueDate.value = v.dueDate || "";
   form.leadDays.value = item ? remindersOf(item).join(", ") : String(defaultLeadDays(v.cycle, v.everyN));
   if (item) form.leadDays.dataset.touched = "1";
-  state.templateChecklist = null;
+  state.templateChecklist = null; state.nameFromTemplate = false;
   form.autoRenew.checked = !!v.autoRenew;
   form.paidVia.value = v.paidVia || "";
   form.cancelUrl.value = v.cancelUrl || "";
