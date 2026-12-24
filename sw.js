@@ -1,7 +1,7 @@
 // sw.js - lets the web app open with no internet. Not used inside the Android app.
 // Change CACHE_VERSION whenever you upload new files, so phones pick up the update.
 // Phones then show a "New version ready – Reload" bar; tapping Reload switches to the new files.
-const CACHE_VERSION = "renewwise-v2.3.2";
+const CACHE_VERSION = "renewwise-v2.3.3";
 const APP_SHELL = [
   "./", "index.html", "styles.css", "manifest.json", "firebase-config.js",
   "privacy.html", "delete-account.html",

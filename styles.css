@@ -157,3 +157,8 @@ dialog.narrow { width: min(380px, 100%); }
 .attention li.overdue .when { color: var(--danger); }
 .attention p { margin: 6px 0 0; }
 button:disabled, input:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* ---------- 2.3.3: push-off banner ---------- */
+.push-banner { margin-top: 12px; border-color: var(--brand); }
+.push-banner p { margin: 0 0 4px; }
+.push-banner .actions { margin-top: 8px; }

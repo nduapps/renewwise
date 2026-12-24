@@ -1,10 +1,10 @@
 /**
- * RenewWise - daily reminder digest (Google Apps Script) - version 2.3.2
+ * RenewWise - daily reminder digest (Google Apps Script) - version 2.3.3
  *
- * Runs every morning, reads RenewWise items from Firestore and sends a digest of anything
+ * Runs every morning, reads RenewWise items from Firestore and sends a push notification for anything
  * overdue, due today or coming up:
  *   - EVERY account (free and premium): push notification to every device they turned push on for (free to send)
- *   - PREMIUM and OWNER accounts: also an email digest (unless they switched email off in Settings)
+ *   - No emails are sent to users (removed in 2.3.3); reminders also show on the app screen
  *   - optional Telegram message to the owner
  * To give someone Premium before Play Store billing exists, set their users/{uid} "plan" to "premium" in Firestore.
  *
@@ -13,7 +13,6 @@
  *   APP_URL               (optional) link to your app, e.g. https://yourname.github.io/renewwise/
  *   TELEGRAM_BOT_TOKEN    (optional) from @BotFather
  *   TELEGRAM_CHAT_ID      (optional) your chat ID
- *   (A free Gmail account can send about 100 emails a day, so up to roughly 100 Premium users get email.)
  *
  * This script must be created with the SAME Google account that owns the Firebase project.
  * It reads Firestore with your own Google permissions, so security rules do not block it.
@@ -58,15 +57,13 @@ function runDigest_(opts) {
   var appUrl = props.getProperty('APP_URL') || '';
 
   var users = listUsers_(projectId);
-  var summary = { usersChecked: users.length, emailsSent: 0, itemsIncluded: 0 };
+  var summary = { usersChecked: users.length, itemsIncluded: 0 };
 
   summary.pushesSent = 0;
   users.forEach(function (u) {
     var isOwner = u.data.plan === 'owner';
-    var isPremium = isOwner || u.data.plan === 'premium';
-    var wantsEmail = isPremium && !!u.data.email && (u.data.emailReminders !== false || opts.test); // email is Premium
     var devices = listDevices_(projectId, u.id);
-    if (!wantsEmail && !devices.length && !isOwner) return;
+    if (!devices.length && !isOwner) return;
 
     var tz = u.data.timeZone || DEFAULT_TZ;
     var today = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
@@ -86,19 +83,6 @@ function runDigest_(opts) {
       groups[k].sort(function (a, b) { return a.data.dueDate < b.data.dueDate ? -1 : 1; });
     });
 
-    var subject = 'RenewWise: ' + items.length + ' renewal' + (items.length === 1 ? '' : 's') + ' need attention' +
-      (groups.overdue.length ? ' (' + groups.overdue.length + ' overdue)' : '');
-
-    if (wantsEmail) {
-      MailApp.sendEmail({
-        to: u.data.email,
-        subject: subject,
-        htmlBody: buildHtml_(groups, today, appUrl),
-        body: buildText_(groups, today, appUrl),
-        name: 'RenewWise'
-      });
-      summary.emailsSent++;
-    }
     if (isOwner) sendTelegram_(buildText_(groups, today, appUrl));
 
     var push = buildPush_(groups, items.length, u.data.language);
@@ -229,32 +213,6 @@ function escapeHtml_(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
     return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
   });
-}
-
-function buildHtml_(groups, today, appUrl) {
-  var titles = { overdue: 'Overdue', today: 'Due today', soon: 'Coming up' };
-  var colours = { overdue: '#b42318', today: '#b54708', soon: '#0f766e' };
-  var html = '<div style="font-family:Arial,sans-serif;max-width:560px">' +
-    '<h2 style="color:#0f766e;margin:0 0 4px">RenewWise reminders</h2>' +
-    '<p style="color:#5d6b78;margin:0 0 16px">' + niceDate_(today) + '</p>';
-  ['overdue', 'today', 'soon'].forEach(function (k) {
-    if (!groups[k].length) return;
-    html += '<h3 style="color:' + colours[k] + ';margin:18px 0 6px">' + titles[k] + ' (' + groups[k].length + ')</h3>' +
-      '<table style="width:100%;border-collapse:collapse">';
-    groups[k].forEach(function (it) {
-      var d = it.data;
-      html += '<tr><td style="padding:6px 0;border-bottom:1px solid #eee"><strong>' + escapeHtml_(d.name) + '</strong><br>' +
-        '<span style="color:#5d6b78;font-size:13px">' + escapeHtml_(d.category || '') + (d.provider ? ' · ' + escapeHtml_(d.provider) : '') +
-        (d.autoRenew ? ' · auto-renews' : '') + '</span></td>' +
-        '<td style="padding:6px 0;border-bottom:1px solid #eee;text-align:right;white-space:nowrap">' +
-        niceDate_(d.dueDate) + '<br><span style="color:' + colours[k] + ';font-size:13px">' + whenText_(d.dueDate, today) +
-        '</span><br><span style="color:#5d6b78;font-size:13px">' + escapeHtml_(money_(d.cost, d.currency)) + '</span></td></tr>';
-    });
-    html += '</table>';
-  });
-  if (appUrl) html += '<p style="margin-top:20px"><a href="' + escapeHtml_(appUrl) + '" style="background:#0f766e;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none">Open RenewWise</a></p>';
-  html += '<p style="color:#9aa8b4;font-size:12px;margin-top:20px">You get this because daily email reminders are on in RenewWise Settings.</p></div>';
-  return html;
 }
 
 function buildText_(groups, today, appUrl) {

@@ -19,7 +19,7 @@ import { buildIcs, buildCsv, googleCalendarUrl, download } from "./files.js";
 import { lockEnabled, setPin, removePin, checkPin, validPin, watchBackground } from "./lock.js";
 import { enablePush, pushEnabledHere, pushSupported, pushKeyMissing, testNotification } from "./push.js";
 
-const APP_VERSION = "2.3.2";
+const APP_VERSION = "2.3.3";
 
 const CATEGORIES = {
   "Professional": ["🎓", "catProfessional"], "Vehicle": ["🚗", "catVehicle"], "Tech/Domains": ["🌐", "catTech"],
@@ -526,9 +526,7 @@ function fillRatesSection() {
 }
 async function fillPushSection() {
   const uid = state.user.uid;
-  const paid = isPremiumPlan();
-  $("reminderPlanInfo").textContent = t(paid ? "remindersPremium" : "remindersFree");
-  sf.emailReminders.disabled = !paid;   // email is Premium; push is for everyone
+  $("reminderPlanInfo").textContent = t("remindersInfo");
   let text;
   if (pushKeyMissing()) text = t("pushNoKey");
   else if (!(await pushSupported())) text = t("pushUnsupported");
@@ -549,7 +547,6 @@ $("settingsBtn").addEventListener("click", () => {
   sf.homeCurrency.value = home();
   sf.timeZone.value = tz();
   sf.dateFormat.value = p.dateFormat || "auto";
-  sf.emailReminders.checked = p.emailReminders !== false;
   $("accountInfo").textContent = (state.user.email || "") + " · " + t("plan") + ": " + (p.plan || "free");
   $("versionInfo").textContent = "RenewWise " + APP_VERSION + " · " + platformName();
   fillRatesSection(); fillPushSection(); fillLockSection(); fillPlansSection();
@@ -575,7 +572,7 @@ sf.addEventListener("submit", e => {
   updateProfile(state.user.uid, {
     country: sf.country.value === "Other" ? (P().country && !countryByName(P().country) ? P().country : "Other") : sf.country.value,
     homeCurrency: cur, timeZone: zone, dateFormat: sf.dateFormat.value, language: sf.language.value,
-    emailReminders: isPremiumPlan() ? sf.emailReminders.checked : (P().emailReminders !== false), rateOverrides: currencyChanged ? {} : overrides
+    rateOverrides: currencyChanged ? {} : overrides
   });
   try { localStorage.setItem("rw-lang", sf.language.value); } catch (err) {}
   closeDialog($("settingsDialog")); toast(t("settingsSaved"));
@@ -602,6 +599,27 @@ $("shareBtn").addEventListener("click", async () => {
 });
 
 $("refreshRatesBtn").addEventListener("click", () => refreshRates(true));
+// ---------- banner: push is off on this phone ----------
+const BANNER_KEY = "rw-push-banner-later";
+async function updatePushBanner() {
+  const show = state.user && !pushKeyMissing() && (await pushSupported()) &&
+    Notification.permission !== "denied" && !pushEnabledHere(state.user.uid) &&
+    (() => { try { return Date.now() > Number(localStorage.getItem(BANNER_KEY) || 0); } catch (e) { return true; } })();
+  $("pushBanner").classList.toggle("hidden", !show);
+}
+$("pushBannerOn").addEventListener("click", async () => {
+  const r = await enablePush(state.user.uid);
+  if (r === "ok") toast(t("pushEnabled"));
+  else if (r === "denied") toast(t("pushDenied"), 6000);
+  else if (r === "unsupported") toast(t("pushUnsupported"), 6000);
+  else toast(r, 6000);
+  updatePushBanner();
+});
+$("pushBannerLater").addEventListener("click", () => {
+  try { localStorage.setItem(BANNER_KEY, String(Date.now() + 7 * 24 * 60 * 60 * 1000)); } catch (e) {}
+  $("pushBanner").classList.add("hidden");
+});
+
 $("pushBtn").addEventListener("click", async () => {
   const r = await enablePush(state.user.uid);
   if (r === "ok") toast(t("pushEnabled"));
@@ -609,7 +627,7 @@ $("pushBtn").addEventListener("click", async () => {
   else if (r === "denied") toast(t("pushDenied"), 6000);
   else if (r === "nokey") toast(t("pushNoKey"), 6000);
   else toast(r, 6000);
-  fillPushSection();
+  fillPushSection(); updatePushBanner();
 });
 $("pushTestBtn").addEventListener("click", async () => {
   const r = await requestPermission();
@@ -708,6 +726,7 @@ watchUser(async user => {
   if (!user) { state.items = []; state.profile = null; showSignedIn(false); $("lockScreen").classList.add("hidden"); updateSync(); return; }
   showSignedIn(true);
   showLock();
+  updatePushBanner();
   ensureUserDoc(user).catch(err => console.warn("Profile check:", err));
   state.unsubs.push(watchProfile(user.uid, p => {
     state.profile = p;
