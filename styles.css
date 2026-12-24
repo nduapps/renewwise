@@ -146,3 +146,14 @@ dialog.narrow { width: min(380px, 100%); }
   display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px 10px 16px;
   background: var(--text); color: var(--bg); border-radius: 14px; box-shadow: 0 8px 24px rgba(0,0,0,0.3); max-width: 640px; margin: 0 auto; }
 .update-bar .btn { min-height: 40px; padding: 8px 16px; }
+
+/* ---------- 2.3: needs-attention panel ---------- */
+.attention { margin-top: 12px; border-color: var(--warn); }
+.attention h2 { font-size: 1rem; margin: 0 0 8px; }
+.attention ul { list-style: none; margin: 0; padding: 0; }
+.attention li { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); cursor: pointer; }
+.attention li:first-child { border-top: 0; }
+.attention li .when { font-size: 0.85rem; font-weight: 650; color: var(--warn); white-space: nowrap; }
+.attention li.overdue .when { color: var(--danger); }
+.attention p { margin: 6px 0 0; }
+button:disabled, input:disabled { opacity: 0.5; cursor: not-allowed; }

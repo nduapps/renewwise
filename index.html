@@ -49,6 +49,12 @@
       </div>
     </section>
 
+    <section id="attention" class="attention card hidden">
+      <h2 id="attentionTitle"></h2>
+      <ul id="attentionList"></ul>
+      <p id="attentionMore" class="small muted"></p>
+    </section>
+
     <section class="toolbar">
       <input id="searchBox" type="search" data-i18n-ph="search" data-i18n-aria="search">
       <select id="categoryFilter" data-i18n-aria="category"></select>
@@ -187,6 +193,7 @@
       <div id="rateOverrides"></div>
 
       <h3 data-i18n="reminders"></h3>
+      <p class="small" id="reminderPlanInfo"></p>
       <label class="check"><input name="emailReminders" type="checkbox"> <span data-i18n="emailDigest"></span></label>
       <p class="small muted" id="pushInfo"></p>
       <div class="actions wrap">
