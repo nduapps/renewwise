@@ -19,7 +19,7 @@ import { buildIcs, buildCsv, googleCalendarUrl, download } from "./files.js";
 import { lockEnabled, setPin, removePin, checkPin, validPin, watchBackground } from "./lock.js";
 import { enablePush, pushEnabledHere, pushSupported, pushKeyMissing, testNotification } from "./push.js";
 
-const APP_VERSION = "2.2.4";
+const APP_VERSION = "2.3.2";
 
 const CATEGORIES = {
   "Professional": ["🎓", "catProfessional"], "Vehicle": ["🚗", "catVehicle"], "Tech/Domains": ["🌐", "catTech"],
@@ -28,6 +28,14 @@ const CATEGORIES = {
 };
 const isPlan = i => i && i.category === "Plans";
 const isOneOffPlan = i => isPlan(i) && i.cycle === "oneoff";
+const isPremiumPlan = () => ["owner", "premium"].includes(P().plan);
+// Same rule as the daily script: several reminders -> on each reminder date, then daily from the last one
+function reminderDueToday(i, td) {
+  if ((i.status || "active") !== "active") return false;
+  const dates = Array.isArray(i.remindDates) ? [...i.remindDates].sort() : [];
+  if (dates.length <= 1) return (i.remindOn || i.dueDate) <= td;
+  return dates.includes(td) || td >= dates[dates.length - 1];
+}
 function remindersOf(i) { return Array.isArray(i.reminders) && i.reminders.length ? i.reminders : [Number(i.leadDays) || 0]; }
 const CYCLE_KEYS = { weekly: "cyWeekly", monthly: "cyMonthly", quarterly: "cyQuarterly", annual: "cyAnnual", months: "cyMonths", years: "cyYears", oneoff: "cyOneoff" };
 const GROUPS = [["overdue", "grpOverdue"], ["week", "grpWeek"], ["month", "grpMonth"], ["later", "grpLater"]];
@@ -169,6 +177,8 @@ function render() {
   $("countTrials").textContent = active.filter(i => i.isTrial).length;
   $("countActive").textContent = active.length;
 
+  renderAttention(td);
+
   let list = state.items.filter(i => status === "all" || (i.status || "active") === status);
   if (cat !== "all") list = list.filter(i => i.category === cat);
   if (search) list = list.filter(i => [i.name, i.provider, i.notes, i.category].join(" ").toLowerCase().includes(search));
@@ -210,6 +220,19 @@ function render() {
       }).join("")}
     </section>`).join("");
 }
+
+// "Needs attention" panel: items whose reminder has arrived, most urgent first (shown to every user;
+// for free users this is their reminder, since push and email are Premium)
+function renderAttention(td) {
+  const due = state.items.filter(i => reminderDueToday(i, td)).sort((a, b) => a.dueDate < b.dueDate ? -1 : 1);
+  $("attention").classList.toggle("hidden", !due.length);
+  if (!due.length) return;
+  $("attentionTitle").textContent = "🔔 " + t("needsAttention", { n: due.length });
+  $("attentionList").innerHTML = due.slice(0, 5).map(i => `<li data-id="${esc(i.id)}" class="${bucketFor(i.dueDate, td)}">
+    <span>${catIcon(i.category)} ${esc(i.name)}</span><span class="when">${esc(humanDays(i.dueDate, td, t))}</span></li>`).join("");
+  $("attentionMore").textContent = due.length > 5 ? t("andMore", { n: due.length - 5 }) : "";
+}
+$("attentionList").addEventListener("click", e => { const li = e.target.closest("li"); if (li) openDetail(li.dataset.id); });
 
 $("lists").addEventListener("click", e => { const b = e.target.closest(".item"); if (b) openDetail(b.dataset.id); });
 ["searchBox", "categoryFilter", "statusFilter"].forEach(id => $(id).addEventListener("input", render));
@@ -503,6 +526,9 @@ function fillRatesSection() {
 }
 async function fillPushSection() {
   const uid = state.user.uid;
+  const paid = isPremiumPlan();
+  $("reminderPlanInfo").textContent = t(paid ? "remindersPremium" : "remindersFree");
+  sf.emailReminders.disabled = !paid;   // email is Premium; push is for everyone
   let text;
   if (pushKeyMissing()) text = t("pushNoKey");
   else if (!(await pushSupported())) text = t("pushUnsupported");
@@ -549,7 +575,7 @@ sf.addEventListener("submit", e => {
   updateProfile(state.user.uid, {
     country: sf.country.value === "Other" ? (P().country && !countryByName(P().country) ? P().country : "Other") : sf.country.value,
     homeCurrency: cur, timeZone: zone, dateFormat: sf.dateFormat.value, language: sf.language.value,
-    emailReminders: sf.emailReminders.checked, rateOverrides: currencyChanged ? {} : overrides
+    emailReminders: isPremiumPlan() ? sf.emailReminders.checked : (P().emailReminders !== false), rateOverrides: currencyChanged ? {} : overrides
   });
   try { localStorage.setItem("rw-lang", sf.language.value); } catch (err) {}
   closeDialog($("settingsDialog")); toast(t("settingsSaved"));
