@@ -1,20 +1,19 @@
 /**
- * RenewWise - daily reminder digest (Google Apps Script) - version 2.0
+ * RenewWise - daily reminder digest (Google Apps Script) - version 2.3.2
  *
  * Runs every morning, reads RenewWise items from Firestore and sends a digest of anything
  * overdue, due today or coming up:
- *   - push notification to every device a user turned push on for (free, any number of users)
- *   - email to the owner (or to everyone if SEND_TO_ALL_USERS is "true")
+ *   - EVERY account (free and premium): push notification to every device they turned push on for (free to send)
+ *   - PREMIUM and OWNER accounts: also an email digest (unless they switched email off in Settings)
  *   - optional Telegram message to the owner
+ * To give someone Premium before Play Store billing exists, set their users/{uid} "plan" to "premium" in Firestore.
  *
  * Set these in Apps Script > Project Settings > Script Properties:
  *   PROJECT_ID            (required) your Firebase project ID, e.g. renewwise-12345
  *   APP_URL               (optional) link to your app, e.g. https://yourname.github.io/renewwise/
  *   TELEGRAM_BOT_TOKEN    (optional) from @BotFather
  *   TELEGRAM_CHAT_ID      (optional) your chat ID
- *   SEND_TO_ALL_USERS     (optional) "true" to email every user who switched reminders on.
- *                         Leave blank in Phase 1: only accounts with plan "owner" get emails.
- *                         (A free Gmail account can send about 100 emails a day.)
+ *   (A free Gmail account can send about 100 emails a day, so up to roughly 100 Premium users get email.)
  *
  * This script must be created with the SAME Google account that owns the Firebase project.
  * It reads Firestore with your own Google permissions, so security rules do not block it.
@@ -56,7 +55,6 @@ function runDigest_(opts) {
   var props = PropertiesService.getScriptProperties();
   var projectId = props.getProperty('PROJECT_ID');
   if (!projectId) throw new Error('Set PROJECT_ID in Project Settings > Script Properties first.');
-  var sendToAll = String(props.getProperty('SEND_TO_ALL_USERS') || '').toLowerCase() === 'true';
   var appUrl = props.getProperty('APP_URL') || '';
 
   var users = listUsers_(projectId);
@@ -65,14 +63,15 @@ function runDigest_(opts) {
   summary.pushesSent = 0;
   users.forEach(function (u) {
     var isOwner = u.data.plan === 'owner';
-    var wantsEmail = (isOwner || sendToAll) && !!u.data.email && (u.data.emailReminders !== false || opts.test);
+    var isPremium = isOwner || u.data.plan === 'premium';
+    var wantsEmail = isPremium && !!u.data.email && (u.data.emailReminders !== false || opts.test); // email is Premium
     var devices = listDevices_(projectId, u.id);
     if (!wantsEmail && !devices.length && !isOwner) return;
 
     var tz = u.data.timeZone || DEFAULT_TZ;
     var today = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
     var items = dueItems_(projectId, u.id, today).filter(function (it) {
-      return (it.data.status || 'active') === 'active' && (opts.test || it.data.lastNotified !== today);
+      return (it.data.status || 'active') === 'active' && (opts.test || it.data.lastNotified !== today) && reminderDue_(it.data, today);
     });
     if (!items.length) return;
 
@@ -113,6 +112,15 @@ function runDigest_(opts) {
     summary.itemsIncluded += items.length;
   });
   return summary;
+}
+
+// Items with several reminders (e.g. 90, 30, 7 days) are sent on each reminder date and then daily
+// from the last reminder until done. Items with one reminder are sent daily from their reminder date.
+function reminderDue_(d, today) {
+  var dates = Array.isArray(d.remindDates) ? d.remindDates.slice().sort() : [];
+  if (dates.length <= 1) return true;
+  if (dates.indexOf(today) >= 0) return true;
+  return today >= dates[dates.length - 1];
 }
 
 // ---------- Firestore REST helpers ----------
