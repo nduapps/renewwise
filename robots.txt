@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://renewwise.nduapps.com/sitemap.xml
