@@ -1,7 +1,7 @@
 // sw.js - lets the web app open with no internet. Not used inside the Android app.
 // Change CACHE_VERSION whenever you upload new files, so phones pick up the update.
 // Phones then show a "New version ready – Reload" bar; tapping Reload switches to the new files.
-const CACHE_VERSION = "renewwise-v2.3.5";
+const CACHE_VERSION = "renewwise-v2.3.6";
 const APP_SHELL = [
   "./", "index.html", "styles.css", "manifest.json", "firebase-config.js",
   "privacy.html", "delete-account.html",
@@ -34,19 +34,32 @@ self.addEventListener("fetch", event => {
   const url = new URL(req.url);
   // Only handle our own files. Firebase/Google traffic goes straight to the network.
   if (url.origin !== self.location.origin) return;
-  event.respondWith(
-    caches.match(req, { ignoreSearch: true }).then(cached => {
-      const network = fetch(req, { cache: "no-cache" }).then(res => {
-        if (res && res.ok) {
-          const copy = res.clone();
-          caches.open(CACHE_VERSION).then(c => c.put(req, copy));
-        }
-        return res;
-      }).catch(() => cached || caches.match("index.html"));
-      return cached || network; // cached first for speed and offline; refreshed in the background
-    })
-  );
+  event.respondWith(caches.open(CACHE_VERSION).then(async cache => {
+    const cached = await cache.match(req, { ignoreSearch: true });
+    if (cached) {
+      event.waitUntil(refreshLater(req, cache));
+      return cached; // from the phone: quick, and works offline
+    }
+    try {
+      const res = await fetch(req, { cache: "no-cache" });
+      if (res && res.ok) cache.put(req, res.clone());
+      return res;
+    } catch (e) {
+      return (await cache.match("index.html")) || Response.error();
+    }
+  }));
 });
+
+// Checks a saved file against the server, but only once the app has had time to open, so it does not slow the start.
+// Skipped when a newer version is downloading or waiting, so old and new files never mix.
+async function refreshLater(req, cache) {
+  await new Promise(r => setTimeout(r, 10000));
+  if (self.registration.installing || self.registration.waiting) return;
+  try {
+    const res = await fetch(req.url, { cache: "no-cache" });
+    if (res && res.ok) await cache.put(req, res);
+  } catch (e) { /* offline */ }
+}
 
 // Push messages sent by the daily Apps Script job (Firebase Cloud Messaging)
 self.addEventListener("push", event => {

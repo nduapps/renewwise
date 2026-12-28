@@ -162,3 +162,19 @@ button:disabled, input:disabled { opacity: 0.5; cursor: not-allowed; }
 .push-banner { margin-top: 12px; border-color: var(--brand); }
 .push-banner p { margin: 0 0 4px; }
 .push-banner .actions { margin-top: 8px; }
+
+/* ---------- 2.3.6: loading screen ---------- */
+#boot { text-align: center; }
+.boot-logo { padding: 22vh 0 18px; }
+.boot-logo img { display: block; margin: 0 auto 14px; border-radius: 22px; }
+.boot-logo b { font-size: 1.5rem; }
+.boot-list { display: none; text-align: left; }
+#boot.known .boot-logo { display: none; }
+#boot.known .boot-list { display: block; }
+.sk { display: block; height: 14px; margin: 7px 0; border-radius: 7px; background: var(--line); animation: sk 1.2s ease-in-out infinite alternate; }
+.sk.big { height: 24px; } .sk.head { margin: 22px 4px 10px; }
+.sk.dot { flex: 0 0 34px; height: 34px; border-radius: 50%; margin: 0; }
+.w30 { width: 30%; } .w40 { width: 40%; } .w60 { width: 60%; } .w80 { width: 80%; }
+.sk-row { display: flex; gap: 12px; align-items: center; margin-bottom: 8px; } .sk-row > span { flex: 1; }
+@keyframes sk { to { opacity: 0.45; } }
+@media (prefers-reduced-motion: reduce) { .sk { animation: none; } }

@@ -1,6 +1,6 @@
 // app.js - screens and buttons. Talks to the other modules only.
 import { configMissing } from "./firebase-init.js";
-import { watchUser, signIn, signOutUser, deleteAuthAccount } from "./auth.js";
+import { watchUser, signInReady, signIn, signOutUser, deleteAuthAccount } from "./auth.js";
 import {
   ensureUserDoc, watchProfile, updateProfile, watchItems, saveItem, markRenewed,
   setStatus, watchPayments, deleteItem, deleteAllUserData, updateChecklist
@@ -19,7 +19,7 @@ import { buildIcs, buildCsv, googleCalendarUrl, download } from "./files.js";
 import { lockEnabled, setPin, removePin, checkPin, validPin, watchBackground } from "./lock.js";
 import { enablePush, pushEnabledHere, pushSupported, pushKeyMissing, testNotification } from "./push.js";
 
-const APP_VERSION = "2.3.5";
+const APP_VERSION = "2.3.6";
 
 const CATEGORIES = {
   "Professional": ["🎓", "catProfessional"], "Vehicle": ["🚗", "catVehicle"], "Tech/Domains": ["🌐", "catTech"],
@@ -43,7 +43,10 @@ const GROUPS = [["overdue", "grpOverdue"], ["week", "grpWeek"], ["month", "grpMo
 const $ = id => document.getElementById(id);
 const state = {
   user: null, profile: null, items: [], pending: 0, unsubs: [], current: null, editingId: null,
-  paymentsUnsub: null, rates: null, locked: false, renewMode: "renew", pinStep: null, pinFirst: ""
+  paymentsUnsub: null, rates: null, locked: false, renewMode: "renew", pinStep: null, pinFirst: "",
+  authKnown: false,    // Firebase has told us who is signed in
+  itemsLoaded: false,  // there is a list to show
+  provisional: false   // showing the list saved last time, until Firebase confirms the user
 };
 
 // ---------- helpers ----------
@@ -130,6 +133,7 @@ function updateSync() {
   el.classList.remove("online", "offline");
   if (configMissing) { el.textContent = t("setupShort"); return; }
   if (!navigator.onLine) { el.textContent = state.pending ? t("offlinePending", { n: state.pending }) : t("offline"); el.classList.add("offline"); }
+  else if (state.provisional) el.textContent = t("loading");
   else if (state.pending) el.textContent = t("syncing", { n: state.pending });
   else { el.textContent = t("synced"); el.classList.add("online"); }
 }
@@ -149,7 +153,7 @@ async function refreshRates(force) {
 
 // ---------- rendering ----------
 function render() {
-  if (!state.user) return;
+  if (!state.user || !state.itemsLoaded) return;
   const td = today();
   const search = $("searchBox").value.trim().toLowerCase();
   const cat = $("categoryFilter").value || "all";
@@ -699,11 +703,16 @@ $("unlockForm").addEventListener("submit", async e => {
 });
 $("forgotPin").addEventListener("click", async e => {
   e.preventDefault();
-  removePin(); $("lockScreen").classList.add("hidden"); state.locked = false; await signOutUser();
+  // Take the list off the screen before the lock goes
+  removePin(); clearSnapshot(); stopWatching();
+  state.items = []; state.itemsLoaded = false; updateScreens();
+  $("lockScreen").classList.add("hidden"); state.locked = false; await signOutUser();
 });
 watchBackground(showLock);
 
 // ---------- sign in / out ----------
+$("signInBtn").disabled = true;
+signInReady.then(() => { $("signInBtn").disabled = false; });
 $("signInBtn").addEventListener("click", async () => {
   if (configMissing) { toast(t("setupNeeded"), 5000); return; }
   if (!navigator.onLine) { toast(t("firstSignIn")); return; }
@@ -712,31 +721,84 @@ $("signInBtn").addEventListener("click", async () => {
   }
 });
 function stopWatching() { state.unsubs.forEach(u => { try { u(); } catch (e) {} }); state.unsubs = []; }
-function showSignedIn(on) {
-  $("signedIn").classList.toggle("hidden", !on);
-  $("signedOut").classList.toggle("hidden", on);
+function updateScreens() {
+  const on = !!state.user, list = on && state.itemsLoaded, out = state.authKnown && !on;
+  $("signedIn").classList.toggle("hidden", !list);
+  $("signedOut").classList.toggle("hidden", !out);
+  $("boot").classList.toggle("hidden", list || out);
+  if (on) $("boot").classList.add("known");
   $("addBtn").classList.toggle("hidden", !on);
   $("settingsBtn").classList.toggle("hidden", !on);
+}
+
+// ---------- quick start: show the list from last time while Firebase connects ----------
+const SNAP_KEY = "rw-last-list";
+let snapTimer = null, pendingTap = null;
+function clearSnapshot() { clearTimeout(snapTimer); try { localStorage.removeItem(SNAP_KEY); } catch (e) {} }
+function saveSnapshot() {
+  clearTimeout(snapTimer);
+  snapTimer = setTimeout(() => {
+    if (!state.user || !state.profile || !state.itemsLoaded || state.provisional) return;
+    try {
+      localStorage.setItem(SNAP_KEY, JSON.stringify({
+        uid: state.user.uid, email: state.user.email || "", profile: state.profile,
+        items: state.items.map(i => ({ ...i, _pending: false }))
+      }));
+    } catch (e) { clearSnapshot(); } // storage full: the app still works, it just starts without the saved list
+  }, 400);
+}
+function showSnapshot() {
+  let s = null;
+  try { s = JSON.parse(localStorage.getItem(SNAP_KEY) || "null"); } catch (e) {}
+  if (state.authKnown || !s || !s.uid || !s.profile || !Array.isArray(s.items)) return;
+  state.user = { uid: s.uid, email: s.email };
+  state.profile = s.profile; state.items = s.items;
+  state.itemsLoaded = true; state.provisional = true;
+  state.rates = cachedRates(home());
+  showLock(); updateScreens();
+  if (s.profile.language && s.profile.language !== getLang()) applyLanguage(s.profile.language);
+  else { render(); updateSync(); }
+}
+// Until Firebase confirms the user nothing may be changed, so a tap is remembered and carried out a moment later
+document.addEventListener("click", e => {
+  if (!state.provisional) return;
+  const b = e.target.closest("#addBtn, #settingsBtn, #lists .item, #attentionList li");
+  if (!b) return;
+  e.preventDefault(); e.stopPropagation();
+  pendingTap = { sel: b.id ? "#" + b.id : `#lists [data-id="${CSS.escape(b.dataset.id)}"], #attentionList [data-id="${CSS.escape(b.dataset.id)}"]`, time: Date.now() };
+  toast(t("almostReady"));
+}, true);
+function runPendingTap() {
+  const p = pendingTap; pendingTap = null;
+  if (!p || Date.now() - p.time > 8000 || state.locked) return;
+  const el = document.querySelector(p.sel);
+  if (el) el.click();
 }
 
 let summaryShown = false, lastHome = null;
 watchUser(async user => {
   stopWatching();
+  const sameUser = state.provisional && user && user.uid === state.user.uid;
+  state.provisional = false; state.authKnown = true;
   state.user = user;
-  if (!user) { state.items = []; state.profile = null; showSignedIn(false); $("lockScreen").classList.add("hidden"); updateSync(); return; }
-  showSignedIn(true);
-  showLock();
+  if (!sameUser) { state.items = []; state.profile = null; state.itemsLoaded = false; lastHome = null; }
+  if (!user) { clearSnapshot(); pendingTap = null; updateScreens(); $("lockScreen").classList.add("hidden"); state.locked = false; updateSync(); return; }
+  updateScreens();
+  if (!sameUser) showLock(); // with the saved list on screen, the lock was already shown
+  updateSync();
+  runPendingTap();
   updatePushBanner();
   ensureUserDoc(user).catch(err => console.warn("Profile check:", err));
   state.unsubs.push(watchProfile(user.uid, p => {
     state.profile = p;
     if (p && p.language && p.language !== getLang()) applyLanguage(p.language);
     if (home() !== lastHome) { lastHome = home(); state.rates = cachedRates(home()); refreshRates(false); }
-    render();
+    render(); saveSnapshot();
   }));
   state.unsubs.push(watchItems(user.uid, ({ items, pending }) => {
     state.items = items; state.pending = pending;
-    render(); updateSync();
+    if (!state.itemsLoaded) { state.itemsLoaded = true; updateScreens(); }
+    render(); updateSync(); saveSnapshot();
     if (!summaryShown && items.length) {
       summaryShown = true;
       const td = today();
@@ -749,6 +811,7 @@ watchUser(async user => {
 let startLang = detectLang();
 try { startLang = localStorage.getItem("rw-lang") || startLang; } catch (e) {}
 applyLanguage(startLang);
+showSnapshot();
 if (configMissing) toast(t("setupNeeded"), 6000);
 // ---------- updates: show a Reload bar when a new version has downloaded ----------
 let swReg = null, waitingWorker = null, reloading = false;
@@ -773,7 +836,9 @@ function watchForUpdates(reg) {
   setInterval(check, 60 * 60 * 1000);
 }
 if (canUseServiceWorker()) {
+  let controlled = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (!controlled) { controlled = true; return; } // very first visit: these are already the newest files
     if (reloading) return;
     reloading = true;
     location.reload();

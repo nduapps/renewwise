@@ -1,15 +1,29 @@
 // auth.js - sign-in, sign-out and account deletion.
 // The rest of the app calls ONLY these functions, never Firebase Auth directly,
 // so the Android version can swap in native sign-in without other changes.
-import { auth } from "./firebase-init.js";
+import { auth, prepareSignInWindow } from "./firebase-init.js";
 import { isNative } from "./platform.js";
 import {
   GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged,
   reauthenticateWithPopup, deleteUser
 } from "../vendor/firebase-auth.js";
 
+// Settles when the sign-in window can open at once (or after 5 seconds, whichever is first).
+// iPhones block the window if it opens too long after the tap.
+let markReady;
+export const signInReady = new Promise(r => { markReady = r; });
+
 export function watchUser(callback) {
-  return onAuthStateChanged(auth, callback);
+  let prepared = false;
+  return onAuthStateChanged(auth, user => {
+    callback(user);
+    if (prepared || isNative()) return;
+    prepared = true;
+    setTimeout(() => {
+      setTimeout(markReady, 5000);
+      prepareSignInWindow().then(markReady);
+    }, user ? 6000 : 0); // signed in: only needed later, e.g. to delete the account
+  });
 }
 
 export function currentUser() {

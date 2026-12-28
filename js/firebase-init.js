@@ -1,6 +1,8 @@
 // firebase-init.js - starts Firebase once, with offline storage switched on.
 import { initializeApp } from "../vendor/firebase-app.js";
-import { getAuth, browserLocalPersistence, setPersistence } from "../vendor/firebase-auth.js";
+import {
+  initializeAuth, browserLocalPersistence, indexedDBLocalPersistence, browserPopupRedirectResolver
+} from "../vendor/firebase-auth.js";
 import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager
 } from "../vendor/firebase-firestore.js";
@@ -16,6 +18,17 @@ export const db = initializeFirestore(app, {
   localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() })
 });
 
-export const auth = getAuth(app);
-// Stay signed in after the app is closed, including offline.
-setPersistence(auth, browserLocalPersistence).catch(() => {});
+// On phones, Firebase normally downloads its sign-in window helper from Google BEFORE it says who is signed in,
+// which kept the screen waiting at every start. Here that download is left until after the app has opened.
+class QuickResolver extends browserPopupRedirectResolver {
+  get _shouldInitProactively() { return false; }
+}
+// browserLocalPersistence: stay signed in after the app is closed, including offline.
+export const auth = initializeAuth(app, {
+  persistence: [browserLocalPersistence, indexedDBLocalPersistence],
+  popupRedirectResolver: QuickResolver
+});
+// Gets the sign-in window ready in the background, so tapping "Sign in with Google" opens it at once.
+export function prepareSignInWindow() {
+  try { return auth._popupRedirectResolver._initialize(auth).catch(() => {}); } catch (e) { return Promise.resolve(); }
+}

@@ -21,6 +21,24 @@
   <meta name="apple-mobile-web-app-title" content="RenewWise">
   <meta name="mobile-web-app-capable" content="yes">
   <link rel="stylesheet" href="styles.css">
+  <link rel="modulepreload" href="firebase-config.js">
+  <link rel="modulepreload" href="vendor/firebase-app.js">
+  <link rel="modulepreload" href="vendor/firebase-auth.js">
+  <link rel="modulepreload" href="vendor/firebase-firestore.js">
+  <link rel="modulepreload" href="vendor/firebase-messaging.js">
+  <link rel="modulepreload" href="js/app.js">
+  <link rel="modulepreload" href="js/auth.js">
+  <link rel="modulepreload" href="js/currency.js">
+  <link rel="modulepreload" href="js/dates.js">
+  <link rel="modulepreload" href="js/db.js">
+  <link rel="modulepreload" href="js/files.js">
+  <link rel="modulepreload" href="js/firebase-init.js">
+  <link rel="modulepreload" href="js/i18n.js">
+  <link rel="modulepreload" href="js/lock.js">
+  <link rel="modulepreload" href="js/notify.js">
+  <link rel="modulepreload" href="js/platform.js">
+  <link rel="modulepreload" href="js/presets.js">
+  <link rel="modulepreload" href="js/push.js">
 </head>
 <body>
   <header class="topbar">
@@ -30,6 +48,37 @@
       <button id="settingsBtn" class="icon-btn hidden" data-i18n-aria="settings">⚙</button>
     </div>
   </header>
+
+  <!-- Shown straight away while the app starts; js/app.js hides it -->
+  <section id="boot" class="screen" aria-busy="true">
+    <div class="boot-logo"><img src="icons/icon-192.png" alt="" width="96" height="96"><b>RenewWise</b></div>
+    <div class="boot-list" aria-hidden="true">
+      <div class="card"><i class="sk w40"></i><i class="sk big w60"></i><i class="sk w80"></i></div>
+      <i class="sk w30 head"></i>
+      <div class="card sk-row"><i class="sk dot"></i><span><i class="sk w60"></i><i class="sk w40"></i></span></div>
+      <div class="card sk-row"><i class="sk dot"></i><span><i class="sk w40"></i><i class="sk w60"></i></span></div>
+      <div class="card sk-row"><i class="sk dot"></i><span><i class="sk w60"></i><i class="sk w30"></i></span></div>
+    </div>
+    <p id="bootText" class="muted" role="status">Loading…</p>
+    <button type="button" id="bootReload" class="btn hidden">Reload</button>
+  </section>
+  <script>
+  (function () {
+    var fr = /^fr/i.test(navigator.language || ""), list = false, $ = function (id) { return document.getElementById(id); };
+    try {
+      fr = (localStorage.getItem("rw-lang") || (fr ? "fr" : "en")) === "fr";
+      list = Object.keys(localStorage).some(function (k) { return k.indexOf("firebase:authUser") === 0; });
+    } catch (e) {}
+    if (list) $("boot").classList.add("known");
+    $("bootText").textContent = fr ? "Chargement…" : "Loading…";
+    $("bootReload").textContent = fr ? "Recharger" : "Reload";
+    $("bootReload").onclick = function () { location.reload(); };
+    setTimeout(function () {
+      $("bootText").textContent = fr ? "Le chargement est plus long que d'habitude. Vérifiez votre connexion Internet." : "This is taking longer than usual. Please check your internet connection.";
+      $("bootReload").classList.remove("hidden");
+    }, 12000);
+  })();
+  </script>
 
   <section id="signedOut" class="screen hidden">
     <div class="welcome">
