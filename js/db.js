@@ -37,7 +37,6 @@ export async function ensureUserDoc(user) {
     country: APP_DEFAULTS.country,
     homeCurrency: APP_DEFAULTS.homeCurrency,
     timeZone: tz,
-    emailReminders: true,
     language: data_lang(),
     dateFormat: "auto",
     createdAt: serverTimestamp()

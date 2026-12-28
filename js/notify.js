@@ -1,6 +1,6 @@
 // notify.js - reminders shown on the device.
 // Phase 1 (web): when the app is opened, show one notification listing items due today or overdue.
-// The main daily reminder in Phase 1 is the Apps Script email digest, which works even if the app is closed.
+// The daily reminder when the app is closed is a push notification from the Apps Script job. No emails are sent.
 // Phase 3 (Android): replace scheduleForItem/cancelForItem with @capacitor/local-notifications
 // so reminders fire at the right time even with no internet and the app closed.
 import { isNative } from "./platform.js";

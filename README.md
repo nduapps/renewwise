@@ -47,7 +47,7 @@ Upgrading from Phase 1: follow the Phase 2 upgrade guide (upload files, publish 
 | js/files.js | Calendar (.ics), Google Calendar link, CSV |
 | js/lock.js | App lock PIN |
 | js/push.js | Push notification registration |
-| apps-script/ | Daily push, email (and optional Telegram) digest |
+| apps-script/ | Daily push notifications. No emails |
 
 ## Updating the app later
 

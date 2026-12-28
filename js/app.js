@@ -19,7 +19,7 @@ import { buildIcs, buildCsv, googleCalendarUrl, download } from "./files.js";
 import { lockEnabled, setPin, removePin, checkPin, validPin, watchBackground } from "./lock.js";
 import { enablePush, pushEnabledHere, pushSupported, pushKeyMissing, testNotification } from "./push.js";
 
-const APP_VERSION = "2.3.4";
+const APP_VERSION = "2.3.5";
 
 const CATEGORIES = {
   "Professional": ["🎓", "catProfessional"], "Vehicle": ["🚗", "catVehicle"], "Tech/Domains": ["🌐", "catTech"],
@@ -222,7 +222,7 @@ function render() {
 }
 
 // "Needs attention" panel: items whose reminder has arrived, most urgent first (shown to every user;
-// for free users this is their reminder, since push and email are Premium)
+// phone push notifications are the only other reminder; no emails are sent)
 function renderAttention(td) {
   const due = state.items.filter(i => reminderDueToday(i, td)).sort((a, b) => a.dueDate < b.dueDate ? -1 : 1);
   $("attention").classList.toggle("hidden", !due.length);

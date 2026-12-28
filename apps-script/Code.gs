@@ -1,18 +1,15 @@
 /**
- * RenewWise - daily reminder digest (Google Apps Script) - version 2.3.3
+ * RenewWise - daily reminder digest (Google Apps Script) - version 2.3.5, no Telegram
  *
  * Runs every morning, reads RenewWise items from Firestore and sends a push notification for anything
  * overdue, due today or coming up:
  *   - EVERY account (free and premium): push notification to every device they turned push on for (free to send)
- *   - No emails are sent to users (removed in 2.3.3); reminders also show on the app screen
- *   - optional Telegram message to the owner
+ *   - No emails are sent to anyone, and the script has no permission to send email; reminders also show on the app screen
  * To give someone Premium before Play Store billing exists, set their users/{uid} "plan" to "premium" in Firestore.
  *
  * Set these in Apps Script > Project Settings > Script Properties:
  *   PROJECT_ID            (required) your Firebase project ID, e.g. renewwise-12345
  *   APP_URL               (optional) link to your app, e.g. https://yourname.github.io/renewwise/
- *   TELEGRAM_BOT_TOKEN    (optional) from @BotFather
- *   TELEGRAM_CHAT_ID      (optional) your chat ID
  *
  * This script must be created with the SAME Google account that owns the Firebase project.
  * It reads Firestore with your own Google permissions, so security rules do not block it.
@@ -42,12 +39,6 @@ function createDailyTrigger() {
   Logger.log('Daily trigger created for about 07:00 ' + DEFAULT_TZ + '.');
 }
 
-/** Sends a short Telegram test message, if the Telegram properties are set. */
-function testTelegram() {
-  var ok = sendTelegram_('RenewWise: Telegram reminders are working.');
-  Logger.log(ok ? 'Telegram message sent.' : 'Telegram not set up (check TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID).');
-}
-
 // ---------- main logic ----------
 
 function runDigest_(opts) {
@@ -61,9 +52,8 @@ function runDigest_(opts) {
 
   summary.pushesSent = 0;
   users.forEach(function (u) {
-    var isOwner = u.data.plan === 'owner';
     var devices = listDevices_(projectId, u.id);
-    if (!devices.length && !isOwner) return;
+    if (!devices.length) return;
 
     var tz = u.data.timeZone || DEFAULT_TZ;
     var today = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
@@ -82,8 +72,6 @@ function runDigest_(opts) {
     ['overdue', 'today', 'soon'].forEach(function (k) {
       groups[k].sort(function (a, b) { return a.data.dueDate < b.data.dueDate ? -1 : 1; });
     });
-
-    if (isOwner) sendTelegram_(buildText_(groups, today, appUrl));
 
     var push = buildPush_(groups, items.length, u.data.language);
     devices.forEach(function (dev) {
@@ -215,21 +203,6 @@ function escapeHtml_(s) {
   });
 }
 
-function buildText_(groups, today, appUrl) {
-  var titles = { overdue: 'OVERDUE', today: 'DUE TODAY', soon: 'COMING UP' };
-  var lines = ['RenewWise reminders - ' + niceDate_(today)];
-  ['overdue', 'today', 'soon'].forEach(function (k) {
-    if (!groups[k].length) return;
-    lines.push('', titles[k]);
-    groups[k].forEach(function (it) {
-      var d = it.data;
-      lines.push('- ' + d.name + ': ' + niceDate_(d.dueDate) + ' (' + whenText_(d.dueDate, today) + '), ' + money_(d.cost, d.currency));
-    });
-  });
-  if (appUrl) lines.push('', appUrl);
-  return lines.join('\n');
-}
-
 // ---------- Push notifications (Firebase Cloud Messaging) ----------
 
 function listDevices_(projectId, uid) {
@@ -274,18 +247,4 @@ function sendPush_(projectId, uid, dev, title, body, appUrl) {
     Logger.log('Push failed (' + code + '): ' + text.slice(0, 300));
   }
   return false;
-}
-
-// ---------- Telegram (optional) ----------
-
-function sendTelegram_(text) {
-  var props = PropertiesService.getScriptProperties();
-  var token = props.getProperty('TELEGRAM_BOT_TOKEN');
-  var chatId = props.getProperty('TELEGRAM_CHAT_ID');
-  if (!token || !chatId) return false;
-  var res = UrlFetchApp.fetch('https://api.telegram.org/bot' + token + '/sendMessage', {
-    method: 'post', muteHttpExceptions: true,
-    payload: { chat_id: chatId, text: text, disable_web_page_preview: 'true' }
-  });
-  return res.getResponseCode() === 200;
 }
