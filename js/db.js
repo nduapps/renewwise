@@ -8,6 +8,7 @@ import {
 } from "../vendor/firebase-firestore.js";
 import { APP_DEFAULTS } from "../firebase-config.js";
 import { remindOnFor, remindDatesFor, parseDate } from "./dates.js";
+import { detectLang } from "./i18n.js";
 
 const userRef = uid => doc(db, "users", uid);
 const itemsCol = uid => collection(db, "users", uid, "items");
@@ -19,7 +20,6 @@ function logWriteError(err) {
   window.dispatchEvent(new CustomEvent("rw-write-error", { detail: err && err.message ? err.message : String(err) }));
 }
 
-function data_lang() { try { return (navigator.language || "en").toLowerCase().startsWith("fr") ? "fr" : "en"; } catch (e) { return "en"; } }
 
 // Creates the profile on first sign-in. plan is always "free" here;
 // the owner changes their own plan to "owner" in the Firebase console.
@@ -37,7 +37,7 @@ export async function ensureUserDoc(user) {
     country: APP_DEFAULTS.country,
     homeCurrency: APP_DEFAULTS.homeCurrency,
     timeZone: tz,
-    language: data_lang(),
+    language: detectLang(),
     dateFormat: "auto",
     createdAt: serverTimestamp()
   });

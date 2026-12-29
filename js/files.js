@@ -1,5 +1,6 @@
 // files.js - calendar (.ics), Google Calendar links and spreadsheet (CSV) export.
 import { addDays } from "./dates.js";
+import { t } from "./i18n.js";
 
 function compact(iso) { return iso.replace(/-/g, ""); }
 
@@ -21,12 +22,21 @@ function icsText(s) {
   return String(s || "").replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
 }
 
-// Folds long lines to 75 characters as the calendar standard requires
+// Folds long lines to 75 bytes as the calendar standard requires, never in the middle of a letter
 function fold(line) {
-  const out = [];
-  while (line.length > 74) { out.push(line.slice(0, 74)); line = " " + line.slice(74); }
-  out.push(line);
-  return out.join("\r\n");
+  const size = c => new TextEncoder().encode(c).length;
+  let out = "", used = 0;
+  for (const c of line) {
+    const n = size(c);
+    if (used + n > 74) { out += "\r\n "; used = 1; }
+    out += c; used += n;
+  }
+  return out;
+}
+
+function eventTitle(item) {
+  if (item.isTrial) return t("calTrial", { name: item.name });
+  return item.category === "Plans" ? item.name : t("calRenew", { name: item.name });
 }
 
 function vevent(item, stamp) {
@@ -36,7 +46,7 @@ function vevent(item, stamp) {
     "DTSTAMP:" + stamp,
     "DTSTART;VALUE=DATE:" + compact(item.dueDate),
     "DTEND;VALUE=DATE:" + compact(addDays(item.dueDate, 1)),
-    "SUMMARY:" + icsText((item.isTrial ? "Trial ends: " : item.category === "Plans" ? "" : "Renew: ") + item.name),
+    "SUMMARY:" + icsText(eventTitle(item)),
     "DESCRIPTION:" + icsText([item.provider, item.cost ? item.currency + " " + item.cost : "", item.cancelUrl, item.notes].filter(Boolean).join("\n"))
   ];
   const r = rrule(item);
@@ -56,7 +66,7 @@ export function buildIcs(items) {
 export function googleCalendarUrl(item) {
   const p = new URLSearchParams({
     action: "TEMPLATE",
-    text: (item.isTrial ? "Trial ends: " : item.category === "Plans" ? "" : "Renew: ") + item.name,
+    text: eventTitle(item),
     dates: compact(item.dueDate) + "/" + compact(addDays(item.dueDate, 1)),
     details: [item.provider, item.cost ? item.currency + " " + item.cost : "", item.cancelUrl].filter(Boolean).join("\n")
   });

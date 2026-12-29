@@ -83,9 +83,17 @@ export function nextDueDate(item) {
   }
 }
 
+// Turns Arabic, Persian, Hindi and full-width digits into 0-9, so numbers can be typed on any keyboard
+export function plainDigits(text) {
+  return String(text ?? "").replace(/[\u0660-\u0669\u06F0-\u06F9\u0966-\u096F\uFF10-\uFF19]/g, c => {
+    const n = c.charCodeAt(0);
+    return String(n >= 0xFF10 ? n - 0xFF10 : n >= 0x0966 ? n - 0x0966 : n >= 0x06F0 ? n - 0x06F0 : n - 0x0660);
+  });
+}
+
 // "30, 7, 1" -> [30, 7, 1] (unique, largest first, 0-730, max 5). Returns null if invalid.
 export function parseReminders(text) {
-  const parts = String(text ?? "").split(/[,;\s]+/).filter(Boolean);
+  const parts = plainDigits(text).split(/[,;\s\u060C\u061B\uFF0C\uFF1B\u3001]+/).filter(Boolean);
   if (!parts.length || parts.length > 5) return null;
   const nums = parts.map(p => Number(p));
   if (nums.some(n => !Number.isInteger(n) || n < 0 || n > 730)) return null;

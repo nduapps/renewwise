@@ -1,5 +1,5 @@
 /**
- * RenewWise - daily reminder digest (Google Apps Script) - version 2.3.5, no Telegram
+ * RenewWise - daily reminder digest (Google Apps Script) - version 2.3.7, 12 languages
  *
  * Runs every morning, reads RenewWise items from Firestore and sends a push notification for anything
  * overdue, due today or coming up:
@@ -216,14 +216,32 @@ function listDevices_(projectId, uid) {
   }
 }
 
+// Notification words: title, overdue, today, coming up. English and French titles are made in buildPush_.
+var PUSH_TEXT = {
+  en: ['', 'Overdue', 'Today', 'Coming up'],
+  fr: ['', 'En retard ', "Aujourd'hui ", 'Bientôt '],
+  es: ["Renovaciones que requieren atención: {n}", "Vencidos", "Hoy", "Próximamente"],
+  pt: ["Renovações que precisam de atenção: {n}", "Vencidos", "Hoje", "Em breve"],
+  de: ["Verlängerungen, die Aufmerksamkeit brauchen: {n}", "Überfällig", "Heute", "Demnächst"],
+  tr: ["İlgilenilmesi gereken yenileme: {n}", "Gecikmiş", "Bugün", "Yaklaşan"],
+  ru: ["Продления, требующие внимания: {n}", "Просрочено", "Сегодня", "Скоро"],
+  id: ["Perpanjangan yang perlu perhatian: {n}", "Terlambat", "Hari ini", "Segera"],
+  sw: ["Upyaji unaohitaji kushughulikiwa: {n}", "Zilizochelewa", "Leo", "Zinakuja"],
+  ar: ["تجديدات تحتاج إلى انتباهك: {n}", "متأخرة", "اليوم", "قريبًا"],
+  hi: ["ध्यान देने योग्य नवीनीकरण: {n}", "देरी", "आज", "आने वाले"],
+  zh: ["需要处理的续期：{n}", "已逾期", "今天", "即将到期"]
+};
+
 function buildPush_(groups, total, lang) {
-  var fr = lang === 'fr';
-  var title = fr ? total + ' renouvellement(s) à traiter' : total + ' renewal' + (total === 1 ? '' : 's') + ' need attention';
+  var w = PUSH_TEXT[lang] || PUSH_TEXT.en;
+  var title = lang === 'fr' ? total + ' renouvellement' + (total === 1 ? '' : 's') + ' à traiter'
+    : w[0] ? w[0].replace('{n}', total)
+    : total + (total === 1 ? ' renewal needs attention' : ' renewals need attention');
   var names = groups.overdue.concat(groups.today, groups.soon).slice(0, 3).map(function (it) { return it.data.name; });
   var parts = [];
-  if (groups.overdue.length) parts.push((fr ? 'En retard : ' : 'Overdue: ') + groups.overdue.length);
-  if (groups.today.length) parts.push((fr ? "Aujourd'hui : " : 'Today: ') + groups.today.length);
-  if (groups.soon.length) parts.push((fr ? 'Bientôt : ' : 'Coming up: ') + groups.soon.length);
+  if (groups.overdue.length) parts.push(w[1] + ': ' + groups.overdue.length);
+  if (groups.today.length) parts.push(w[2] + ': ' + groups.today.length);
+  if (groups.soon.length) parts.push(w[3] + ': ' + groups.soon.length);
   return { title: title, body: parts.join(' · ') + (names.length ? '\n' + names.join(', ') : '') };
 }
 

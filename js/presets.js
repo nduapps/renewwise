@@ -27,6 +27,7 @@ export function countryByName(name) {
 // Templates in 3 levels: Template type > Template (subheading) > Service / item.
 // A template sets the defaults (category, cycle, reminders); an item fills the name and may override them.
 // Names: { en, fr }. Items may be a plain string (name only) or an object with overrides.
+// Translations of names, items and checklist steps are in the "presets" part of each language (js/i18n.js for French, js/lang/ for the rest).
 const V = "Vehicle", PE = "Personal", PR = "Professional", T = "Tech/Domains", S = "Software", U = "Utilities", D = "Dues/Society", PL = "Plans", O = "Other";
 const n = (en, fr) => ({ en, fr: fr || en });
 

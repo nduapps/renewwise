@@ -21,6 +21,22 @@
   <meta name="apple-mobile-web-app-title" content="RenewWise">
   <meta name="mobile-web-app-capable" content="yes">
   <link rel="stylesheet" href="styles.css">
+  <script>
+  // Picks the language before anything is drawn: the one chosen on this phone, else the phone's own
+  (function () {
+    var files = ["es", "pt", "de", "tr", "ru", "id", "sw", "ar", "hi", "zh"], all = files.concat("en", "fr"), saved = "", code = "en";
+    try { saved = localStorage.getItem("rw-lang") || ""; } catch (e) {}
+    var wanted = all.indexOf(saved) >= 0 ? [saved] : (navigator.languages || [navigator.language || "en"]);
+    for (var i = 0; i < wanted.length; i++) {
+      var c = String(wanted[i]).slice(0, 2).toLowerCase(); if (c === "in") c = "id";
+      if (all.indexOf(c) >= 0) { code = c; break; }
+    }
+    document.documentElement.lang = code === "en" ? "en-GB" : code === "zh" ? "zh-CN" : code;
+    if (code === "ar") document.documentElement.dir = "rtl";
+    window.RW_START = code;
+    if (files.indexOf(code) >= 0) document.write('<script src="js/lang/' + code + '.js"><\/script>');
+  })();
+  </script>
   <link rel="modulepreload" href="firebase-config.js">
   <link rel="modulepreload" href="vendor/firebase-app.js">
   <link rel="modulepreload" href="vendor/firebase-auth.js">
@@ -64,17 +80,17 @@
   </section>
   <script>
   (function () {
-    var fr = /^fr/i.test(navigator.language || ""), list = false, $ = function (id) { return document.getElementById(id); };
-    try {
-      fr = (localStorage.getItem("rw-lang") || (fr ? "fr" : "en")) === "fr";
-      list = Object.keys(localStorage).some(function (k) { return k.indexOf("firebase:authUser") === 0; });
-    } catch (e) {}
+    var list = false, $ = function (id) { return document.getElementById(id); };
+    var words = (window.RW_LANG || {})[window.RW_START] || (window.RW_START === "fr"
+      ? { loading: "Chargement…", reload: "Recharger", slowLoad: "Le chargement est plus long que d'habitude. Vérifiez votre connexion Internet." }
+      : { loading: "Loading…", reload: "Reload", slowLoad: "This is taking longer than usual. Please check your internet connection." });
+    try { list = Object.keys(localStorage).some(function (k) { return k.indexOf("firebase:authUser") === 0; }); } catch (e) {}
     if (list) $("boot").classList.add("known");
-    $("bootText").textContent = fr ? "Chargement…" : "Loading…";
-    $("bootReload").textContent = fr ? "Recharger" : "Reload";
+    $("bootText").textContent = words.loading;
+    $("bootReload").textContent = words.reload;
     $("bootReload").onclick = function () { location.reload(); };
     setTimeout(function () {
-      $("bootText").textContent = fr ? "Le chargement est plus long que d'habitude. Vérifiez votre connexion Internet." : "This is taking longer than usual. Please check your internet connection.";
+      $("bootText").textContent = words.slowLoad;
       $("bootReload").classList.remove("hidden");
     }, 12000);
   })();
@@ -89,7 +105,7 @@
       <p class="small muted" data-i18n="signInNote"></p>
       <p class="small"><a href="get.html" data-i18n="aboutInstall">What RenewWise does and how to install it</a></p>
       <p class="small"><a href="privacy.html" data-i18n="privacy">Privacy policy</a></p>
-      <p class="small"><a href="#" data-lang="en">English</a> · <a href="#" data-lang="fr">Français</a></p>
+      <p class="lang-pick"><span aria-hidden="true">🌐</span><select id="welcomeLang" data-i18n-aria="language"></select></p>
     </div>
   </section>
 

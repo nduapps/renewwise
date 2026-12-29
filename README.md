@@ -15,7 +15,7 @@ The full step-by-step setup is in the Word guide that came with this zip. In sho
 ## New in Phase 2
 
 - Home-currency totals with daily exchange rates (open.er-api.com) and your own rates as override
-- English and French (all text in `js/i18n.js`), country, time zone and date format settings
+- 12 languages (English and French in `js/i18n.js`, the others in `js/lang/`), country, time zone and date format settings
 - Templates: country-specific (vehicle papers etc.) and popular services
 - Free-trial tracking (reminder 2 days before it converts), price-change log, cancel/manage link
 - Calendar: per-item .ics file, Google Calendar link, export all to .ics
@@ -41,7 +41,8 @@ Upgrading from Phase 1: follow the Phase 2 upgrade guide (upload files, publish 
 | sw.js, manifest.json, icons/ | Install to home screen, open offline |
 | privacy.html, delete-account.html | Play Store-required pages |
 | firestore.rules | Security rules |
-| js/i18n.js | All screen text, English and French |
+| js/i18n.js | Screen text in English and French, and the language functions |
+| js/lang/ | Screen text in the other ten languages |
 | js/presets.js | Countries and templates |
 | js/currency.js | Exchange rates and conversion |
 | js/files.js | Calendar (.ics), Google Calendar link, CSV |

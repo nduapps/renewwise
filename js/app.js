@@ -10,16 +10,18 @@ import { canUseServiceWorker, platformName } from "./platform.js";
 import { APP_DEFAULTS } from "../firebase-config.js";
 import {
   CYCLES, defaultLeadDays, todayISO, nextDueDate, remindOnFor, isValidISO, bucketFor,
-  humanDays, displayDate, occurrencesInNextYear, addMonths, parseReminders, remindDatesFor
+  humanDays, displayDate, occurrencesInNextYear, addMonths, parseReminders, remindDatesFor, plainDigits
 } from "./dates.js";
-import { t, tList, setLang, getLang, applyI18n, detectLang, LANGS } from "./i18n.js";
+import {
+  t, tList, tPreset, setLang, getLang, hasLang, loadLang, locale, lower, countryLabel, applyI18n, detectLang, LANG_LIST
+} from "./i18n.js";
 import { COUNTRIES, countryByName, TEMPLATE_GROUPS, CURRENCIES } from "./presets.js";
 import { loadRates, cachedRates, toHome, homePerUnit } from "./currency.js";
 import { buildIcs, buildCsv, googleCalendarUrl, download } from "./files.js";
 import { lockEnabled, setPin, removePin, checkPin, validPin, watchBackground } from "./lock.js";
 import { enablePush, pushEnabledHere, pushSupported, pushKeyMissing, testNotification } from "./push.js";
 
-const APP_VERSION = "2.3.6";
+const APP_VERSION = "2.3.7";
 
 const CATEGORIES = {
   "Professional": ["🎓", "catProfessional"], "Vehicle": ["🚗", "catVehicle"], "Tech/Domains": ["🌐", "catTech"],
@@ -61,14 +63,13 @@ const P = () => state.profile || {};
 function tz() { return P().timeZone || APP_DEFAULTS.timeZone; }
 function home() { return P().homeCurrency || APP_DEFAULTS.homeCurrency; }
 function today() { return todayISO(tz()); }
-function locale() { return getLang() === "fr" ? "fr-FR" : "en-GB"; }
 function fmtDate(iso) { return displayDate(iso, locale(), P().dateFormat || "auto"); }
 function money(amount, currency) {
   try {
     return new Intl.NumberFormat(locale(), { style: "currency", currency: currency || "NGN", maximumFractionDigits: 2 }).format(amount || 0);
   } catch (e) { return (currency || "") + " " + Number(amount || 0).toFixed(2); }
 }
-function looksLikeCardNumber(text) { return /\d{13,19}/.test(String(text || "").replace(/[\s-]/g, "")); }
+function looksLikeCardNumber(text) { return /\d{13,19}/.test(plainDigits(text).replace(/[\s-]/g, "")); }
 function cycleLabel(item) {
   const n = item.everyN || 1;
   if (item.cycle === "oneoff" && item.category === "Plans") return t("cyOneoffPlan");
@@ -108,24 +109,40 @@ function fillStaticLists() {
   sel($("categoryFilter"), Object.keys(CATEGORIES).map(c => [c, catName(c)]), true);
   if (!$("categoryFilter").value) $("categoryFilter").value = "all";
   sel($("cycleSelect"), Object.keys(CYCLES).map(k => [k, t(CYCLE_KEYS[k])]));
-  sel($("countrySelect"), [...COUNTRIES.map(c => [c.name, c.name]), ["Other", t("otherCountry")]]);
-  sel($("languageSelect"), Object.keys(LANGS).map(k => [k, LANGS[k].langName]));
+  sel($("countrySelect"), [...COUNTRIES.map(c => [c.name, countryLabel(c.code, c.name)]), ["Other", t("otherCountry")]]);
+  [$("languageSelect"), $("welcomeLang")].forEach(el => sel(el, LANG_LIST.map(l => [l[0], l[1]])));
+  $("welcomeLang").value = getLang();
   $("currencyList").innerHTML = CURRENCIES.map(c => `<option value="${c}">`).join("");
   try {
     const zones = Intl.supportedValuesOf ? Intl.supportedValuesOf("timeZone") : [];
     $("tzList").innerHTML = zones.map(z => `<option value="${esc(z)}">`).join("");
   } catch (e) {}
 }
+let langWanted = "";
 function applyLanguage(code) {
+  langWanted = code;
+  if (hasLang(code)) { showLanguage(code); return Promise.resolve(true); }
+  // Not on screen yet: fetch it, and keep the present language if that fails or another one is chosen meanwhile
+  return loadLang(code).then(ok => {
+    if (ok && langWanted === code) showLanguage(code);
+    return ok;
+  });
+}
+function showLanguage(code) {
   setLang(code);
   applyI18n();
   fillStaticLists();
   updateSync();
   render();
 }
-document.querySelectorAll("[data-lang]").forEach(a => a.addEventListener("click", e => {
-  e.preventDefault(); try { localStorage.setItem("rw-lang", a.dataset.lang); } catch (err) {} applyLanguage(a.dataset.lang);
-}));
+function rememberLang(code) { try { localStorage.setItem("rw-lang", code); } catch (e) {} }
+// Picks a language from a list; goes back to the present one if it cannot be fetched
+async function chooseLanguage(select) {
+  const ok = await applyLanguage(select.value);
+  if (!ok) { select.value = getLang(); toast(t("offline")); }
+  return ok;
+}
+$("welcomeLang").addEventListener("change", async e => { if (await chooseLanguage(e.target)) rememberLang(getLang()); });
 
 // ---------- sync indicator ----------
 function updateSync() {
@@ -155,7 +172,7 @@ async function refreshRates(force) {
 function render() {
   if (!state.user || !state.itemsLoaded) return;
   const td = today();
-  const search = $("searchBox").value.trim().toLowerCase();
+  const search = $("searchBox").value.trim().toLocaleLowerCase(locale());
   const cat = $("categoryFilter").value || "all";
   const status = $("statusFilter").value;
   const active = state.items.filter(i => (i.status || "active") === "active");
@@ -185,7 +202,7 @@ function render() {
 
   let list = state.items.filter(i => status === "all" || (i.status || "active") === status);
   if (cat !== "all") list = list.filter(i => i.category === cat);
-  if (search) list = list.filter(i => [i.name, i.provider, i.notes, i.category].join(" ").toLowerCase().includes(search));
+  if (search) list = list.filter(i => [i.name, i.provider, i.notes, i.category, catName(i.category)].join(" ").toLocaleLowerCase(locale()).includes(search));
 
   const wrap = $("lists");
   if (!list.length) {
@@ -244,7 +261,7 @@ $("lists").addEventListener("click", e => { const b = e.target.closest(".item");
 // ---------- item form ----------
 const form = $("itemForm");
 let templates = [], services = [];
-const nm = x => (x && typeof x === "object" && x.en) ? (x[getLang()] || x.en) : x;   // name in the current language
+const nm = x => (x && typeof x === "object") ? (x[getLang()] || tPreset(x.en)) : tPreset(x);   // name in the current language
 const asItem = x => typeof x === "string" ? { name: x } : x;
 
 // Level 1: Template type. Level 2: Template (subheading). Level 3: Service / item.
@@ -265,7 +282,7 @@ function applyTemplate(tp, it) {
   form.currency.value = v.currency || home();
   form.provider.value = (it && it.provider) || "";
   form.cancelUrl.value = (it && it.cancelUrl) || "";
-  state.templateChecklist = v.checklist ? v.checklist.map(text => ({ text, done: false })) : null;
+  state.templateChecklist = v.checklist ? v.checklist.map(text => ({ text: nm(text), done: false })) : null;
   updateFormHelpers(false);
 }
 $("templateGroup").addEventListener("change", () => {
@@ -280,7 +297,7 @@ $("templateSelect").addEventListener("change", () => {
   const tp = templates[Number($("templateSelect").value)];
   services = tp && tp.items ? tp.items.map(asItem) : [];
   $("serviceSelect").innerHTML = `<option value="">${esc(t("templateChoose"))}</option>` +
-    services.map((it, i) => `<option value="${i}">${esc(it.name)}</option>`).join("");
+    services.map((it, i) => `<option value="${i}">${esc(nm(it.name))}</option>`).join("");
   $("serviceWrap").classList.toggle("hidden", !services.length);
   if (!tp) return;
   applyTemplate(tp, null);
@@ -292,7 +309,7 @@ $("serviceSelect").addEventListener("change", () => {
   const it = services[Number($("serviceSelect").value)];
   if (!tp || !it) return;
   applyTemplate(tp, it);
-  form.name.value = it.name; state.nameFromTemplate = true;
+  form.name.value = nm(it.name); state.nameFromTemplate = true;
   form.dueDate.focus();
 });
 form.name.addEventListener("input", () => { state.nameFromTemplate = false; });
@@ -405,7 +422,7 @@ function openDetail(id) {
   $("cancelItemBtn").textContent = t(i.status === "cancelled" ? "restore" : (isTrialActive ? "cancelTrial" : "cancelItem"));
   $("cancelLinkBtn").classList.toggle("hidden", !i.cancelUrl);
   const ph = Array.isArray(i.priceHistory) ? i.priceHistory.slice().reverse() : [];
-  $("priceList").innerHTML = ph.length ? ph.map(p => `<li><span>${esc(p.date ? fmtDate(p.date) : "")}</span><strong>${esc(money(p.fromCost, p.fromCurrency))} → ${esc(money(p.toCost, p.toCurrency))}</strong></li>`).join("")
+  $("priceList").innerHTML = ph.length ? ph.map(p => `<li><span>${esc(p.date ? fmtDate(p.date) : "")}</span><strong dir="ltr">${esc(money(p.fromCost, p.fromCurrency))} → ${esc(money(p.toCost, p.toCurrency))}</strong></li>`).join("")
     : `<li class="muted">${esc(t("noPriceChanges"))}</li>`;
   $("paymentList").innerHTML = `<li class="muted">${esc(t("loading"))}</li>`;
   if (state.paymentsUnsub) state.paymentsUnsub();
@@ -421,7 +438,7 @@ $("editBtn").addEventListener("click", () => { const i = state.current; closeDia
 $("cancelLinkBtn").addEventListener("click", () => { if (state.current && state.current.cancelUrl) window.open(state.current.cancelUrl, "_blank", "noopener"); });
 $("icsBtn").addEventListener("click", () => {
   const i = state.current;
-  download(i.name.replace(/[^\w\- ]+/g, "").trim().replace(/\s+/g, "-") + ".ics", buildIcs([i]), "text/calendar");
+  download((i.name.replace(/[^\p{L}\p{M}\p{N}_\- ]+/gu, "").trim().replace(/\s+/g, "-") || "renewwise") + ".ics", buildIcs([i]), "text/calendar");
   toast(t("exported"));
 });
 $("gcalBtn").addEventListener("click", () => window.open(googleCalendarUrl(state.current), "_blank", "noopener"));
@@ -491,7 +508,7 @@ $("renewBtn").addEventListener("click", () => {
   const next = nextDueDate(i);
   renewForm.newDue.value = next || addMonths(i.dueDate, 12);
   $("renewTitle").textContent = t(keepTrial ? "keepTitle" : "renewTitle");
-  $("renewHint").textContent = next ? t("renewHintCycle", { cycle: cycleLabel(i).toLowerCase() }) : t("renewHintOneoff");
+  $("renewHint").textContent = next ? t("renewHintCycle", { cycle: lower(cycleLabel(i)) }) : t("renewHintOneoff");
   closeDialog($("detailDialog"));
   setTimeout(() => openDialog($("renewDialog")), 60);
 });
@@ -523,7 +540,7 @@ function fillRatesSection() {
   const curs = [...new Set([...currenciesInUse(), ...Object.keys(ov)])];
   $("rateOverrides").innerHTML = curs.map(c => {
     const auto = homePerUnit(c, r && r.rates);
-    return `<div class="rate-row"><span>${esc(t("rateRow", { cur: c }))}</span>
+    return `<div class="rate-row" dir="ltr"><span>${esc(t("rateRow", { cur: c }))}</span>
       <input type="number" min="0" step="any" inputmode="decimal" data-rate="${esc(c)}" value="${ov[c] ? esc(ov[c]) : ""}"
         placeholder="${auto ? esc(auto.toFixed(2)) : "—"}"><span class="small muted">${esc(home())}</span></div>`;
   }).join("");
@@ -544,6 +561,12 @@ function fillLockSection() {
   $("lockSetBtn").textContent = t(on ? "lockChange" : "lockSet");
   $("lockRemoveBtn").classList.toggle("hidden", !on);
 }
+// The parts of Settings that are not filled by applyI18n, so they follow a change of language too
+function fillSettingsText() {
+  const plan = { owner: "planOwnerName", premium: "planPremium" }[P().plan] || "planFree";
+  $("accountInfo").textContent = (state.user.email || "") + " · " + t("plan") + ": " + t(plan);
+  fillRatesSection(); fillPushSection(); fillLockSection(); fillPlansSection();
+}
 $("settingsBtn").addEventListener("click", () => {
   const p = P();
   sf.country.value = countryByName(p.country) ? p.country : "Other";
@@ -551,19 +574,18 @@ $("settingsBtn").addEventListener("click", () => {
   sf.homeCurrency.value = home();
   sf.timeZone.value = tz();
   sf.dateFormat.value = p.dateFormat || "auto";
-  $("accountInfo").textContent = (state.user.email || "") + " · " + t("plan") + ": " + (p.plan || "free");
   $("versionInfo").textContent = "RenewWise " + APP_VERSION + " · " + platformName();
-  fillRatesSection(); fillPushSection(); fillLockSection(); fillPlansSection();
+  fillSettingsText();
   openDialog($("settingsDialog"));
 });
 sf.country.addEventListener("change", () => {
   const c = countryByName(sf.country.value);
   if (c && (c.currency !== sf.homeCurrency.value || c.tz !== sf.timeZone.value) &&
-      confirm(t("applyCountry", { cur: c.currency, tz: c.tz, country: c.name }))) {
+      confirm(t("applyCountry", { cur: c.currency, tz: c.tz, country: countryLabel(c.code, c.name) }))) {
     sf.homeCurrency.value = c.currency; sf.timeZone.value = c.tz;
   }
 });
-sf.language.addEventListener("change", () => applyLanguage(sf.language.value));
+sf.language.addEventListener("change", () => chooseLanguage(sf.language).then(ok => { if (ok) fillSettingsText(); }));
 sf.addEventListener("submit", e => {
   e.preventDefault();
   const zone = sf.timeZone.value.trim() || APP_DEFAULTS.timeZone;
@@ -578,7 +600,7 @@ sf.addEventListener("submit", e => {
     homeCurrency: cur, timeZone: zone, dateFormat: sf.dateFormat.value, language: sf.language.value,
     rateOverrides: currencyChanged ? {} : overrides
   });
-  try { localStorage.setItem("rw-lang", sf.language.value); } catch (err) {}
+  rememberLang(sf.language.value);
   closeDialog($("settingsDialog")); toast(t("settingsSaved"));
 });
 // ---------- plans + share ----------
@@ -677,7 +699,7 @@ $("lockSetBtn").addEventListener("click", () => askPin("new"));
 $("lockRemoveBtn").addEventListener("click", () => { removePin(); fillLockSection(); toast(t("lockRemoved")); });
 pinForm.addEventListener("submit", async e => {
   e.preventDefault();
-  const v = $("pinInput").value.trim();
+  const v = plainDigits($("pinInput").value).trim();
   const err = m => { $("pinError").textContent = m; $("pinError").classList.remove("hidden"); };
   if (!validPin(v)) return err(t("pinInvalid"));
   if (state.pinStep === "new") { state.pinFirst = v; askPin("confirm"); return; }
@@ -695,7 +717,7 @@ function showLock() {
 }
 $("unlockForm").addEventListener("submit", async e => {
   e.preventDefault();
-  const r = await checkPin($("unlockInput").value.trim());
+  const r = await checkPin(plainDigits($("unlockInput").value).trim());
   if (r === "ok") { state.locked = false; $("lockScreen").classList.add("hidden"); return; }
   $("unlockError").textContent = r === "wrong" ? t("wrongPin") : t("tooMany", { s: r });
   $("unlockError").classList.remove("hidden");
@@ -756,8 +778,8 @@ function showSnapshot() {
   state.itemsLoaded = true; state.provisional = true;
   state.rates = cachedRates(home());
   showLock(); updateScreens();
+  render(); updateSync();
   if (s.profile.language && s.profile.language !== getLang()) applyLanguage(s.profile.language);
-  else { render(); updateSync(); }
 }
 // Until Firebase confirms the user nothing may be changed, so a tap is remembered and carried out a moment later
 document.addEventListener("click", e => {
@@ -791,7 +813,7 @@ watchUser(async user => {
   ensureUserDoc(user).catch(err => console.warn("Profile check:", err));
   state.unsubs.push(watchProfile(user.uid, p => {
     state.profile = p;
-    if (p && p.language && p.language !== getLang()) applyLanguage(p.language);
+    if (p && p.language) { if (p.language !== getLang()) applyLanguage(p.language); if (!sf.closest("dialog").open) rememberLang(p.language); }
     if (home() !== lastHome) { lastHome = home(); state.rates = cachedRates(home()); refreshRates(false); }
     render(); saveSnapshot();
   }));
@@ -808,8 +830,8 @@ watchUser(async user => {
 });
 
 // ---------- start ----------
-let startLang = detectLang();
-try { startLang = localStorage.getItem("rw-lang") || startLang; } catch (e) {}
+const startLang = detectLang();
+if (!hasLang(startLang)) showLanguage("en"); // its file is still on the way
 applyLanguage(startLang);
 showSnapshot();
 if (configMissing) toast(t("setupNeeded"), 6000);
@@ -847,6 +869,8 @@ if (canUseServiceWorker()) {
 }
 $("reloadBtn").addEventListener("click", () => {
   $("updateBar").classList.add("hidden");
+  toast(t("loading"), 15000);
+  if (waitingWorker && navigator.serviceWorker.controller) navigator.serviceWorker.controller.postMessage({ type: "MAKE_WAY" });
   if (waitingWorker) waitingWorker.postMessage({ type: "SKIP_WAITING" });
   else location.reload();
 });

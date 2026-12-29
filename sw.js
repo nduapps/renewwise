@@ -1,12 +1,13 @@
 // sw.js - lets the web app open with no internet. Not used inside the Android app.
 // Change CACHE_VERSION whenever you upload new files, so phones pick up the update.
 // Phones then show a "New version ready – Reload" bar; tapping Reload switches to the new files.
-const CACHE_VERSION = "renewwise-v2.3.6";
+const CACHE_VERSION = "renewwise-v2.3.7";
 const APP_SHELL = [
   "./", "index.html", "styles.css", "manifest.json", "firebase-config.js",
   "privacy.html", "delete-account.html",
   "js/app.js", "js/auth.js", "js/db.js", "js/dates.js", "js/firebase-init.js", "js/notify.js", "js/platform.js",
   "js/i18n.js", "js/presets.js", "js/currency.js", "js/files.js", "js/lock.js", "js/push.js",
+  "js/lang/es.js", "js/lang/pt.js", "js/lang/de.js", "js/lang/tr.js", "js/lang/ru.js", "js/lang/id.js", "js/lang/sw.js", "js/lang/ar.js", "js/lang/hi.js", "js/lang/zh.js",
   "vendor/firebase-app.js", "vendor/firebase-auth.js", "vendor/firebase-firestore.js", "vendor/firebase-messaging.js",
   "icons/icon-192.png", "icons/icon-512.png", "icons/icon-maskable-512.png"
 ];
@@ -19,6 +20,7 @@ self.addEventListener("install", event => {
 
 self.addEventListener("message", event => {
   if (event.data && event.data.type === "SKIP_WAITING") self.skipWaiting();
+  if (event.data && event.data.type === "MAKE_WAY") wakeUp(); // a newer version is about to take over
 });
 
 self.addEventListener("activate", event => {
@@ -52,8 +54,11 @@ self.addEventListener("fetch", event => {
 
 // Checks a saved file against the server, but only once the app has had time to open, so it does not slow the start.
 // Skipped when a newer version is downloading or waiting, so old and new files never mix.
+let wakeUp, makeWay = false;
+const woken = new Promise(r => { wakeUp = () => { makeWay = true; r(); }; });
 async function refreshLater(req, cache) {
-  await new Promise(r => setTimeout(r, 10000));
+  await Promise.race([woken, new Promise(r => setTimeout(r, 10000))]);
+  if (makeWay) return; // the new version cannot start until this one has finished its work
   if (self.registration.installing || self.registration.waiting) return;
   try {
     const res = await fetch(req.url, { cache: "no-cache" });

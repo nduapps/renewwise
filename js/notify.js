@@ -4,6 +4,7 @@
 // Phase 3 (Android): replace scheduleForItem/cancelForItem with @capacitor/local-notifications
 // so reminders fire at the right time even with no internet and the app closed.
 import { isNative } from "./platform.js";
+import { t } from "./i18n.js";
 
 export function notificationsSupported() {
   return isNative() || ("Notification" in window);
@@ -42,8 +43,8 @@ export function showDueSummary(dueItems) {
   const todayKey = "rw-notified-" + new Date().toISOString().slice(0, 10);
   try { if (localStorage.getItem(todayKey)) return; localStorage.setItem(todayKey, "1"); } catch (e) {}
   const body = dueItems.slice(0, 5).map(i => i.name + " (" + i.dueDate + ")").join("\n") +
-    (dueItems.length > 5 ? "\n+" + (dueItems.length - 5) + " more" : "");
-  const title = dueItems.length === 1 ? "1 renewal needs attention" : dueItems.length + " renewals need attention";
+    (dueItems.length > 5 ? "\n+" + (dueItems.length - 5) : "");
+  const title = t("digestTitle", { n: dueItems.length });
   try {
     if (navigator.serviceWorker && navigator.serviceWorker.controller) {
       navigator.serviceWorker.ready.then(reg => reg.showNotification(title, { body, icon: "icons/icon-192.png", tag: "rw-due" }));

@@ -53,7 +53,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--brand); out
 
 .group h2 { font-size: 0.95rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin: 18px 4px 8px; }
 .group.overdue h2 { color: var(--danger); }
-.item { display: flex; gap: 12px; align-items: center; width: 100%; text-align: left; cursor: pointer;
+.item { display: flex; gap: 12px; align-items: center; width: 100%; text-align: start; cursor: pointer;
   background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; margin-bottom: 8px; color: var(--text); font: inherit; }
 .item.overdue { background: var(--overdue-bg); border-color: var(--danger); }
 .item.week { background: var(--week-bg); }
@@ -61,14 +61,14 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--brand); out
 .item .main { flex: 1; min-width: 0; }
 .item .name { font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .item .meta { font-size: 0.85rem; color: var(--muted); }
-.item .right { text-align: right; flex: 0 0 auto; }
+.item .right { text-align: end; flex: 0 0 auto; }
 .item .days { font-size: 0.85rem; font-weight: 650; }
 .item.overdue .days { color: var(--danger); }
 .item .cost { font-size: 0.85rem; color: var(--muted); }
-.pending-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--warn); margin-left: 6px; vertical-align: middle; }
+.pending-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--warn); margin-inline-start: 6px; vertical-align: middle; }
 .empty { text-align: center; padding: 40px 10px; }
 
-.fab { position: fixed; right: calc(20px + var(--safe-right)); bottom: calc(20px + var(--safe-bottom)); width: 60px; height: 60px;
+.fab { position: fixed; inset-inline-end: calc(20px + var(--safe-right)); bottom: calc(20px + var(--safe-bottom)); width: 60px; height: 60px;
   border-radius: 50%; border: 0; background: var(--brand); color: var(--brand-ink); font-size: 2rem; line-height: 1;
   box-shadow: 0 6px 18px rgba(0,0,0,0.25); cursor: pointer; z-index: 6; }
 
@@ -106,7 +106,7 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 16px 0; }
 dialog h3 { font-size: 0.95rem; margin: 18px 0 8px; color: var(--brand); text-transform: uppercase; letter-spacing: 0.04em; }
 dialog label > span { display: block; }
 .counts { gap: 12px; }
-.badge { display: inline-block; font-size: 0.7rem; font-weight: 700; padding: 1px 7px; border-radius: 999px; margin-left: 6px;
+.badge { display: inline-block; font-size: 0.7rem; font-weight: 700; padding: 1px 7px; border-radius: 999px; margin-inline-start: 6px;
   background: var(--brand); color: var(--brand-ink); vertical-align: middle; text-transform: uppercase; }
 .rate-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
 .rate-row span { flex: 0 0 auto; min-width: 70px; font-size: 0.9rem; }
@@ -126,7 +126,7 @@ dialog.narrow { width: min(380px, 100%); }
 .plan-card { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
 .plan-card.premium { border-color: var(--brand); }
 .plan-name { font-weight: 700; margin-bottom: 6px; }
-.plan-card ul { margin: 0; padding-left: 18px; font-size: 0.88rem; }
+.plan-card ul { margin: 0; padding-inline-start: 18px; font-size: 0.88rem; }
 .plan-card li { margin-bottom: 4px; }
 #shareBtn { margin: 6px 0 4px; }
 
@@ -143,7 +143,7 @@ dialog.narrow { width: min(380px, 100%); }
 
 /* ---------- 2.2.4: update bar ---------- */
 .update-bar { position: fixed; left: 12px; right: 12px; bottom: calc(12px + var(--safe-bottom)); z-index: 40;
-  display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px 10px 16px;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-block: 10px; padding-inline: 16px 12px;
   background: var(--text); color: var(--bg); border-radius: 14px; box-shadow: 0 8px 24px rgba(0,0,0,0.3); max-width: 640px; margin: 0 auto; }
 .update-bar .btn { min-height: 40px; padding: 8px 16px; }
 
@@ -168,7 +168,7 @@ button:disabled, input:disabled { opacity: 0.5; cursor: not-allowed; }
 .boot-logo { padding: 22vh 0 18px; }
 .boot-logo img { display: block; margin: 0 auto 14px; border-radius: 22px; }
 .boot-logo b { font-size: 1.5rem; }
-.boot-list { display: none; text-align: left; }
+.boot-list { display: none; text-align: start; }
 #boot.known .boot-logo { display: none; }
 #boot.known .boot-list { display: block; }
 .sk { display: block; height: 14px; margin: 7px 0; border-radius: 7px; background: var(--line); animation: sk 1.2s ease-in-out infinite alternate; }
@@ -178,3 +178,14 @@ button:disabled, input:disabled { opacity: 0.5; cursor: not-allowed; }
 .sk-row { display: flex; gap: 12px; align-items: center; margin-bottom: 8px; } .sk-row > span { flex: 1; }
 @keyframes sk { to { opacity: 0.45; } }
 @media (prefers-reduced-motion: reduce) { .sk { animation: none; } }
+
+/* ---------- 2.3.7: 12 languages ---------- */
+.lang-pick { display: flex; gap: 8px; align-items: center; justify-content: center; }
+.lang-pick select { width: auto; }
+.item .main { min-width: 32%; } .item .right { flex: 0 1 auto; } .item .meta { overflow-wrap: anywhere; }
+.kv { grid-template-columns: fit-content(45%) 1fr; }
+.topbar { gap: 8px; } .topbar-right { min-width: 0; } .sync { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* Arabic: numbers, dates, links and codes still read left to right */
+[dir="rtl"] input:is([type="number"], [type="date"], [type="url"], [name="leadDays"], [name="currency"], [name="homeCurrency"], [name="timeZone"]) { direction: ltr; text-align: right; }
+/* Spaced-out letters would break up joined scripts */
+:is(:lang(ar), :lang(hi)) :is(.group h2, dialog h3) { letter-spacing: 0; }
