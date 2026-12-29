@@ -146,6 +146,8 @@
   pushEnabled: "Notifikasi push diaktifkan",
   pushNoKey: "Push belum disiapkan: tambahkan kunci VAPID ke firebase-config.js.",
   pushTest: "Kirim notifikasi percobaan",
+  on: "Aktif",
+  off: "Nonaktif",
   security: "Keamanan",
   lockSet: "Buat PIN kunci aplikasi",
   lockChange: "Ubah PIN",

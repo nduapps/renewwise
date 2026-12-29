@@ -21,7 +21,7 @@ import { buildIcs, buildCsv, googleCalendarUrl, download } from "./files.js";
 import { lockEnabled, setPin, removePin, checkPin, validPin, watchBackground } from "./lock.js";
 import { enablePush, pushEnabledHere, pushSupported, pushKeyMissing, testNotification } from "./push.js";
 
-const APP_VERSION = "2.3.7";
+const APP_VERSION = "2.3.8";
 
 const CATEGORIES = {
   "Professional": ["🎓", "catProfessional"], "Vehicle": ["🚗", "catVehicle"], "Tech/Domains": ["🌐", "catTech"],
@@ -56,7 +56,9 @@ function esc(s) {
   return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 function toast(msg, ms = 2600) {
-  const el = $("toast"); el.textContent = msg; el.classList.remove("hidden");
+  const el = $("toast"), open = [...document.querySelectorAll("dialog[open]")].pop();
+  (open || document.body).appendChild(el); // an open window covers everything outside it
+  el.textContent = msg; el.classList.remove("hidden");
   clearTimeout(toast._t); toast._t = setTimeout(() => el.classList.add("hidden"), ms);
 }
 const P = () => state.profile || {};
@@ -554,17 +556,28 @@ async function fillPushSection() {
   else if (Notification.permission === "denied") text = t("pushDenied");
   else text = t(pushEnabledHere(uid) ? "pushOn" : "pushOff");
   $("pushInfo").textContent = text;
+  settingNow("setReminders", t(pushEnabledHere(uid) && "Notification" in window && Notification.permission === "granted" ? "on" : "off"));
 }
 function fillLockSection() {
   const on = lockEnabled(state.user.uid);
   $("lockInfo").textContent = t(on ? "lockOnText" : "lockOffText");
+  settingNow("setLock", t(on ? "on" : "off"));
   $("lockSetBtn").textContent = t(on ? "lockChange" : "lockSet");
   $("lockRemoveBtn").classList.toggle("hidden", !on);
 }
+// The short note beside a section's name, so Settings can be read without opening anything
+function settingNow(id, text) { document.querySelector(`[data-now="${id}"]`).textContent = text; }
+function showRegionNow() {
+  const lang = LANG_LIST.find(l => l[0] === sf.language.value);
+  settingNow("setRegion", [lang && lang[1], sf.homeCurrency.value.trim().toUpperCase()].filter(Boolean).join(" · "));
+}
+sf.homeCurrency.addEventListener("input", showRegionNow);
 // The parts of Settings that are not filled by applyI18n, so they follow a change of language too
 function fillSettingsText() {
   const plan = { owner: "planOwnerName", premium: "planPremium" }[P().plan] || "planFree";
-  $("accountInfo").textContent = (state.user.email || "") + " · " + t("plan") + ": " + t(plan);
+  $("accountInfo").textContent = state.user.email || "";
+  settingNow("setPlans", t(plan));
+  showRegionNow();
   fillRatesSection(); fillPushSection(); fillLockSection(); fillPlansSection();
 }
 $("settingsBtn").addEventListener("click", () => {
@@ -575,6 +588,7 @@ $("settingsBtn").addEventListener("click", () => {
   sf.timeZone.value = tz();
   sf.dateFormat.value = p.dateFormat || "auto";
   $("versionInfo").textContent = "RenewWise " + APP_VERSION + " · " + platformName();
+  sf.querySelectorAll("details").forEach(d => { d.open = false; });
   fillSettingsText();
   openDialog($("settingsDialog"));
 });
@@ -582,16 +596,16 @@ sf.country.addEventListener("change", () => {
   const c = countryByName(sf.country.value);
   if (c && (c.currency !== sf.homeCurrency.value || c.tz !== sf.timeZone.value) &&
       confirm(t("applyCountry", { cur: c.currency, tz: c.tz, country: countryLabel(c.code, c.name) }))) {
-    sf.homeCurrency.value = c.currency; sf.timeZone.value = c.tz;
+    sf.homeCurrency.value = c.currency; sf.timeZone.value = c.tz; showRegionNow();
   }
 });
 sf.language.addEventListener("change", () => chooseLanguage(sf.language).then(ok => { if (ok) fillSettingsText(); }));
 sf.addEventListener("submit", e => {
   e.preventDefault();
   const zone = sf.timeZone.value.trim() || APP_DEFAULTS.timeZone;
-  try { new Intl.DateTimeFormat("en-GB", { timeZone: zone }); } catch (err) { toast(t("badZone")); return; }
+  try { new Intl.DateTimeFormat("en-GB", { timeZone: zone }); } catch (err) { $("setRegion").open = true; toast(t("badZone")); return; }
   const cur = sf.homeCurrency.value.trim().toUpperCase();
-  if (!/^[A-Z]{3}$/.test(cur)) { toast(t("errCurrency")); return; }
+  if (!/^[A-Z]{3}$/.test(cur)) { $("setRegion").open = true; toast(t("errCurrency")); return; }
   const overrides = {};
   $("rateOverrides").querySelectorAll("[data-rate]").forEach(inp => { const v = Number(inp.value); if (v > 0) overrides[inp.dataset.rate] = v; });
   const currencyChanged = cur !== home();

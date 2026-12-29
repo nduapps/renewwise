@@ -146,6 +146,8 @@
   pushEnabled: "推送通知已开启",
   pushNoKey: "推送尚未设置：请将 VAPID 密钥添加到 firebase-config.js。",
   pushTest: "发送测试通知",
+  on: "已开启",
+  off: "已关闭",
   security: "安全",
   lockSet: "设置应用锁 PIN 码",
   lockChange: "更改 PIN 码",

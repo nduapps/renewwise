@@ -125,10 +125,8 @@ dialog.narrow { width: min(380px, 100%); }
 @media (min-width: 560px) { .plans { grid-template-columns: 1fr 1fr; } }
 .plan-card { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
 .plan-card.premium { border-color: var(--brand); }
-.plan-name { font-weight: 700; margin-bottom: 6px; }
 .plan-card ul { margin: 0; padding-inline-start: 18px; font-size: 0.88rem; }
 .plan-card li { margin-bottom: 4px; }
-#shareBtn { margin: 6px 0 4px; }
 
 /* ---------- 2.2: plans checklist ---------- */
 .checklist { list-style: none; padding: 0; margin: 0 0 8px; }
@@ -189,3 +187,22 @@ button:disabled, input:disabled { opacity: 0.5; cursor: not-allowed; }
 [dir="rtl"] input:is([type="number"], [type="date"], [type="url"], [name="leadDays"], [name="currency"], [name="homeCurrency"], [name="timeZone"]) { direction: ltr; text-align: right; }
 /* Spaced-out letters would break up joined scripts */
 :is(:lang(ar), :lang(hi)) :is(.group h2, dialog h3) { letter-spacing: 0; }
+
+/* ---------- 2.3.8: settings in sections that open and close ---------- */
+.set { border-top: 1px solid var(--line); }
+.set-foot { border-top: 1px solid var(--line); margin-top: 0; padding-top: 14px; }
+summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 8px; }
+summary::-webkit-details-marker { display: none; }
+summary::after { content: ""; flex: 0 0 auto; width: 8px; height: 8px; margin-inline: auto 4px; border: solid var(--muted); border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg); }
+details[open] > summary::after { transform: translateY(2px) rotate(225deg); }
+summary:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 8px; }
+.set > summary { min-height: 52px; font-weight: 600; }
+.set[open] > summary { color: var(--brand); }
+.set-now { margin-inline-start: auto; font-weight: 400; font-size: 0.85rem; color: var(--muted); text-align: end; }
+.set-now + *, .set > summary:has(.set-now)::after { margin-inline-start: 0; }
+.set-body { padding: 2px 0 16px; }
+.set-body > :first-child { margin-top: 0; }
+.plan-card { padding: 0 14px; }
+.plan-card > summary { min-height: 48px; font-weight: 700; }
+.plan-card .badge { margin-inline-start: 0; }
+.plan-card ul { padding-bottom: 12px; }

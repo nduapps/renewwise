@@ -146,6 +146,8 @@
   pushEnabled: "Push-Benachrichtigungen eingeschaltet",
   pushNoKey: "Push ist noch nicht eingerichtet: Füge den VAPID-Schlüssel in firebase-config.js ein.",
   pushTest: "Testbenachrichtigung senden",
+  on: "An",
+  off: "Aus",
   security: "Sicherheit",
   lockSet: "PIN für App-Sperre festlegen",
   lockChange: "PIN ändern",

@@ -246,84 +246,109 @@
 
   <!-- Settings -->
   <dialog id="settingsDialog" class="sheet">
-    <form id="settingsForm" method="dialog">
+    <form id="settingsForm" method="dialog" novalidate>
       <h2 data-i18n="settings"></h2>
-      <p class="small muted" id="accountInfo"></p>
 
-      <h3 data-i18n="region"></h3>
-      <div class="row">
-        <label><span data-i18n="country"></span><select name="country" id="countrySelect"></select></label>
-        <label><span data-i18n="language"></span><select name="language" id="languageSelect"></select></label>
-      </div>
-      <div class="row">
-        <label><span data-i18n="homeCurrency"></span><input name="homeCurrency" maxlength="3" list="currencyList"></label>
-        <label><span data-i18n="timeZone"></span><input name="timeZone" maxlength="60" list="tzList"></label>
-      </div>
-      <datalist id="tzList"></datalist>
-      <label><span data-i18n="dateFormat"></span>
-        <select name="dateFormat">
-          <option value="auto" data-i18n="dfAuto"></option>
-          <option value="DMY" data-i18n="dfDMY"></option>
-          <option value="MDY" data-i18n="dfMDY"></option>
-          <option value="YMD" data-i18n="dfYMD"></option>
-        </select>
-      </label>
-
-      <h3 data-i18n="rates"></h3>
-      <p class="small muted" id="ratesInfo"></p>
-      <button type="button" class="btn" id="refreshRatesBtn" data-i18n="refreshRates"></button>
-      <p class="small muted" data-i18n="myRatesHelp"></p>
-      <div id="rateOverrides"></div>
-
-      <h3 data-i18n="reminders"></h3>
-      <p class="small" id="reminderPlanInfo"></p>
-      <p class="small muted" id="pushInfo"></p>
-      <div class="actions wrap">
-        <button type="button" class="btn" id="pushBtn" data-i18n="pushEnable"></button>
-        <button type="button" class="btn" id="pushTestBtn" data-i18n="pushTest"></button>
-      </div>
-
-      <h3 data-i18n="security"></h3>
-      <p class="small muted" id="lockInfo"></p>
-      <div class="actions wrap">
-        <button type="button" class="btn" id="lockSetBtn"></button>
-        <button type="button" class="btn" id="lockRemoveBtn" data-i18n="lockRemove"></button>
-      </div>
-
-      <h3 data-i18n="plansTitle"></h3>
-      <p class="small" id="planCurrent"></p>
-      <div class="plans">
-        <div class="plan-card">
-          <div class="plan-name" data-i18n="planFree"></div>
-          <ul id="freeList"></ul>
+      <details class="set" name="settings" id="setRegion">
+        <summary><span data-i18n="region"></span> <span class="set-now" data-now="setRegion"></span></summary>
+        <div class="set-body">
+          <div class="row">
+            <label><span data-i18n="country"></span><select name="country" id="countrySelect"></select></label>
+            <label><span data-i18n="language"></span><select name="language" id="languageSelect"></select></label>
+          </div>
+          <div class="row">
+            <label><span data-i18n="homeCurrency"></span><input name="homeCurrency" maxlength="3" list="currencyList"></label>
+            <label><span data-i18n="timeZone"></span><input name="timeZone" maxlength="60" list="tzList"></label>
+          </div>
+          <datalist id="tzList"></datalist>
+          <label><span data-i18n="dateFormat"></span>
+            <select name="dateFormat">
+              <option value="auto" data-i18n="dfAuto"></option>
+              <option value="DMY" data-i18n="dfDMY"></option>
+              <option value="MDY" data-i18n="dfMDY"></option>
+              <option value="YMD" data-i18n="dfYMD"></option>
+            </select>
+          </label>
         </div>
-        <div class="plan-card premium">
-          <div class="plan-name"><span data-i18n="planPremium"></span> <span class="badge" data-i18n="comingSoon"></span></div>
-          <ul id="premiumList"></ul>
+      </details>
+      <details class="set" name="settings" id="setRates">
+        <summary><span data-i18n="rates"></span></summary>
+        <div class="set-body">
+          <p class="small muted" id="ratesInfo"></p>
+          <button type="button" class="btn" id="refreshRatesBtn" data-i18n="refreshRates"></button>
+          <p class="small muted" data-i18n="myRatesHelp"></p>
+          <div id="rateOverrides"></div>
         </div>
-      </div>
-      <p class="small muted" data-i18n="premiumNote"></p>
-      <button type="button" class="btn primary" id="shareBtn" data-i18n="shareApp"></button>
+      </details>
+      <details class="set" name="settings" id="setReminders">
+        <summary><span data-i18n="reminders"></span> <span class="set-now" data-now="setReminders"></span></summary>
+        <div class="set-body">
+          <p class="small" id="reminderPlanInfo"></p>
+          <p class="small muted" id="pushInfo"></p>
+          <div class="actions wrap">
+            <button type="button" class="btn" id="pushBtn" data-i18n="pushEnable"></button>
+            <button type="button" class="btn" id="pushTestBtn" data-i18n="pushTest"></button>
+          </div>
+        </div>
+      </details>
+      <details class="set" name="settings" id="setLock">
+        <summary><span data-i18n="security"></span> <span class="set-now" data-now="setLock"></span></summary>
+        <div class="set-body">
+          <p class="small muted" id="lockInfo"></p>
+          <div class="actions wrap">
+            <button type="button" class="btn" id="lockSetBtn"></button>
+            <button type="button" class="btn" id="lockRemoveBtn" data-i18n="lockRemove"></button>
+          </div>
+        </div>
+      </details>
+      <details class="set" name="settings" id="setPlans">
+        <summary><span data-i18n="plansTitle"></span> <span class="set-now" data-now="setPlans"></span></summary>
+        <div class="set-body">
+          <p class="small" id="planCurrent"></p>
+          <div class="plans">
+            <details class="plan-card">
+              <summary data-i18n="planFree"></summary>
+              <ul id="freeList"></ul>
+            </details>
+            <details class="plan-card premium">
+              <summary><span data-i18n="planPremium"></span> <span class="badge" data-i18n="comingSoon"></span></summary>
+              <ul id="premiumList"></ul>
+            </details>
+          </div>
+          <p class="small muted" data-i18n="premiumNote"></p>
+        </div>
+      </details>
+      <details class="set" name="settings" id="setData">
+        <summary><span data-i18n="data"></span></summary>
+        <div class="set-body">
+          <div class="actions wrap">
+            <button type="button" class="btn" id="csvBtn" data-i18n="exportCsv"></button>
+            <button type="button" class="btn" id="icsAllBtn" data-i18n="exportIcs"></button>
+          </div>
+        </div>
+      </details>
+      <details class="set" name="settings" id="setAccount">
+        <summary><span data-i18n="account"></span></summary>
+        <div class="set-body">
+          <p class="small muted" id="accountInfo"></p>
+          <p class="small"><a href="privacy.html" data-i18n="privacy"></a> · <a href="delete-account.html" data-i18n="deletion"></a></p>
+          <div class="actions wrap">
+            <button type="button" class="btn" id="signOutBtn" data-i18n="signOut"></button>
+            <button type="button" class="btn danger" id="deleteAccountBtn" data-i18n="deleteAccount"></button>
+          </div>
+        </div>
+      </details>
 
-      <h3 data-i18n="data"></h3>
-      <div class="actions wrap">
-        <button type="button" class="btn" id="csvBtn" data-i18n="exportCsv"></button>
-        <button type="button" class="btn" id="icsAllBtn" data-i18n="exportIcs"></button>
+      <div class="actions wrap set-foot">
+        <button type="button" class="btn" id="shareBtn" data-i18n="shareApp"></button>
+        <button type="button" class="btn" id="checkUpdateBtn" data-i18n="checkUpdates"></button>
       </div>
+      <p class="small muted" id="versionInfo"></p>
 
       <div class="actions sticky-actions">
         <button type="button" class="btn" data-close data-i18n="close"></button>
         <button type="submit" class="btn primary" data-i18n="saveSettings"></button>
       </div>
-
-      <h3 data-i18n="account"></h3>
-      <p class="small"><a href="privacy.html" data-i18n="privacy"></a> · <a href="delete-account.html" data-i18n="deletion"></a></p>
-      <div class="actions wrap">
-        <button type="button" class="btn" id="signOutBtn" data-i18n="signOut"></button>
-        <button type="button" class="btn danger" id="deleteAccountBtn" data-i18n="deleteAccount"></button>
-      </div>
-      <p class="small muted" id="versionInfo"></p>
-      <button type="button" class="btn" id="checkUpdateBtn" data-i18n="checkUpdates"></button>
     </form>
   </dialog>
 

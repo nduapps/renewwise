@@ -146,6 +146,8 @@
   pushEnabled: "पुश सूचनाएँ चालू हो गईं",
   pushNoKey: "पुश अभी सेट नहीं है: firebase-config.js में VAPID कुंजी जोड़ें।",
   pushTest: "परीक्षण सूचना भेजें",
+  on: "चालू",
+  off: "बंद",
   security: "सुरक्षा",
   lockSet: "ऐप लॉक PIN सेट करें",
   lockChange: "PIN बदलें",

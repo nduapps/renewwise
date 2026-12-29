@@ -146,6 +146,8 @@
   pushEnabled: "Arifa zimewashwa",
   pushNoKey: "Arifa bado hazijawekwa: ongeza ufunguo wa VAPID kwenye firebase-config.js.",
   pushTest: "Tuma arifa ya majaribio",
+  on: "Imewashwa",
+  off: "Imezimwa",
   security: "Usalama",
   lockSet: "Weka PIN ya kufunga programu",
   lockChange: "Badilisha PIN",

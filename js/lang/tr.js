@@ -146,6 +146,8 @@
   pushEnabled: "Anlık bildirimler açıldı",
   pushNoKey: "Bildirimler henüz ayarlanmadı: VAPID anahtarını firebase-config.js dosyasına ekleyin.",
   pushTest: "Deneme bildirimi gönder",
+  on: "Açık",
+  off: "Kapalı",
   security: "Güvenlik",
   lockSet: "Uygulama kilidi PIN'i belirle",
   lockChange: "PIN'i değiştir",

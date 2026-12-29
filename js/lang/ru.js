@@ -146,6 +146,8 @@
   pushEnabled: "Push-уведомления включены",
   pushNoKey: "Push ещё не настроен: добавьте ключ VAPID в firebase-config.js.",
   pushTest: "Отправить тестовое уведомление",
+  on: "Вкл.",
+  off: "Выкл.",
   security: "Безопасность",
   lockSet: "Задать PIN для входа",
   lockChange: "Изменить PIN",

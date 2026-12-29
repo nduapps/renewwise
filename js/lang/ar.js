@@ -146,6 +146,8 @@
   pushEnabled: "تم تفعيل الإشعارات",
   pushNoKey: "لم يتم إعداد الإشعارات بعد: أضف مفتاح VAPID إلى firebase-config.js.",
   pushTest: "إرسال إشعار تجريبي",
+  on: "مفعّل",
+  off: "متوقف",
   security: "الأمان",
   lockSet: "تعيين رمز PIN للقفل",
   lockChange: "تغيير رمز PIN",
