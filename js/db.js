@@ -9,6 +9,7 @@ import {
 import { APP_DEFAULTS } from "../firebase-config.js";
 import { remindOnFor, remindDatesFor, parseDate } from "./dates.js";
 import { detectLang } from "./i18n.js";
+import { detectCountry } from "./countries.js";
 
 const userRef = uid => doc(db, "users", uid);
 const itemsCol = uid => collection(db, "users", uid, "items");
@@ -28,15 +29,14 @@ export async function ensureUserDoc(user) {
   let snap = null;
   try { snap = await getDoc(ref); } catch (e) { return; } // offline with no cache: try again next time
   if (snap.exists()) return;
-  let tz = APP_DEFAULTS.timeZone;
-  try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || tz; } catch (e) {}
+  const here = detectCountry() || { name: APP_DEFAULTS.country, currency: APP_DEFAULTS.homeCurrency, tz: APP_DEFAULTS.timeZone };
   await setDoc(ref, {
     email: user.email || "",
     displayName: user.displayName || "",
     plan: "free",
-    country: APP_DEFAULTS.country,
-    homeCurrency: APP_DEFAULTS.homeCurrency,
-    timeZone: tz,
+    country: here.name,
+    homeCurrency: here.currency,
+    timeZone: here.tz,
     language: detectLang(),
     dateFormat: "auto",
     createdAt: serverTimestamp()
@@ -68,9 +68,8 @@ export function watchItems(uid, callback) {
   }, logWriteError);
 }
 
-// Adds or updates an item. Returns its id straight away.
-export function saveItem(uid, data, existingId, existing) {
-  const ref = existingId ? itemRef(uid, existingId) : doc(itemsCol(uid));
+// The fields saved for an item
+function itemRecord(data) {
   const record = {
     name: String(data.name || "").trim(),
     category: data.category || "Other",
@@ -94,6 +93,25 @@ export function saveItem(uid, data, existingId, existing) {
   };
   record.remindDates = remindDatesFor(record.dueDate, record.reminders);
   if (Array.isArray(data.checklist)) record.checklist = data.checklist.slice(0, 20);
+  return record;
+}
+
+// Adds many new items in one step (at most 500), so the list is drawn once. Returns their ids straight away.
+export function addItems(uid, list) {
+  const batch = writeBatch(db);
+  const ids = list.map(data => {
+    const ref = doc(itemsCol(uid));
+    batch.set(ref, { ...itemRecord(data), createdAt: serverTimestamp(), lastNotified: "" });
+    return ref.id;
+  });
+  batch.commit().catch(logWriteError);
+  return ids;
+}
+
+// Adds or updates an item. Returns its id straight away.
+export function saveItem(uid, data, existingId, existing) {
+  const ref = existingId ? itemRef(uid, existingId) : doc(itemsCol(uid));
+  const record = itemRecord(data);
   // Price change log: record when the cost or currency of an existing item changes
   if (existing && (Number(existing.cost) !== record.cost || existing.currency !== record.currency)) {
     const hist = Array.isArray(existing.priceHistory) ? existing.priceHistory.slice(-29) : [];

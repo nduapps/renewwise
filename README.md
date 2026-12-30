@@ -43,7 +43,9 @@ Upgrading from Phase 1: follow the Phase 2 upgrade guide (upload files, publish 
 | firestore.rules | Security rules |
 | js/i18n.js | Screen text in English and French, and the language functions |
 | js/lang/ | Screen text in the other ten languages |
-| js/presets.js | Countries and templates |
+| js/presets.js | Templates |
+| js/countries.js | Every country with its currency and time zones; guesses the country of a new user |
+| js/importer.js | Reads Excel and CSV files for Import in Settings |
 | js/currency.js | Exchange rates and conversion |
 | js/files.js | Calendar (.ics), Google Calendar link, CSV |
 | js/lock.js | App lock PIN |

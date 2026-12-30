@@ -1,12 +1,12 @@
 // sw.js - lets the web app open with no internet. Not used inside the Android app.
 // Change CACHE_VERSION whenever you upload new files, so phones pick up the update.
 // Phones then show a "New version ready – Reload" bar; tapping Reload switches to the new files.
-const CACHE_VERSION = "renewwise-v2.3.8";
+const CACHE_VERSION = "renewwise-v2.3.9";
 const APP_SHELL = [
   "./", "index.html", "styles.css", "manifest.json", "firebase-config.js",
   "privacy.html", "delete-account.html",
   "js/app.js", "js/auth.js", "js/db.js", "js/dates.js", "js/firebase-init.js", "js/notify.js", "js/platform.js",
-  "js/i18n.js", "js/presets.js", "js/currency.js", "js/files.js", "js/lock.js", "js/push.js",
+  "js/i18n.js", "js/presets.js", "js/countries.js", "js/currency.js", "js/importer.js", "js/files.js", "js/lock.js", "js/push.js",
   "js/lang/es.js", "js/lang/pt.js", "js/lang/de.js", "js/lang/tr.js", "js/lang/ru.js", "js/lang/id.js", "js/lang/sw.js", "js/lang/ar.js", "js/lang/hi.js", "js/lang/zh.js",
   "vendor/firebase-app.js", "vendor/firebase-auth.js", "vendor/firebase-firestore.js", "vendor/firebase-messaging.js",
   "icons/icon-192.png", "icons/icon-512.png", "icons/icon-maskable-512.png"

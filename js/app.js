@@ -2,7 +2,7 @@
 import { configMissing } from "./firebase-init.js";
 import { watchUser, signInReady, signIn, signOutUser, deleteAuthAccount } from "./auth.js";
 import {
-  ensureUserDoc, watchProfile, updateProfile, watchItems, saveItem, markRenewed,
+  ensureUserDoc, watchProfile, updateProfile, watchItems, saveItem, addItems, markRenewed,
   setStatus, watchPayments, deleteItem, deleteAllUserData, updateChecklist
 } from "./db.js";
 import { requestPermission, scheduleForItem, cancelForItem, showDueSummary } from "./notify.js";
@@ -10,18 +10,19 @@ import { canUseServiceWorker, platformName } from "./platform.js";
 import { APP_DEFAULTS } from "../firebase-config.js";
 import {
   CYCLES, defaultLeadDays, todayISO, nextDueDate, remindOnFor, isValidISO, bucketFor,
-  humanDays, displayDate, occurrencesInNextYear, addMonths, parseReminders, remindDatesFor, plainDigits
+  humanDays, displayDate, occurrencesInNextYear, addMonths, parseReminders, remindDatesFor, plainDigits, addDays
 } from "./dates.js";
 import {
   t, tList, tPreset, setLang, getLang, hasLang, loadLang, locale, lower, countryLabel, applyI18n, detectLang, LANG_LIST
 } from "./i18n.js";
-import { COUNTRIES, countryByName, TEMPLATE_GROUPS, CURRENCIES } from "./presets.js";
+import { TEMPLATE_GROUPS } from "./presets.js";
+import { COUNTRIES, countryByName, detectCountry } from "./countries.js";
 import { loadRates, cachedRates, toHome, homePerUnit } from "./currency.js";
 import { buildIcs, buildCsv, googleCalendarUrl, download } from "./files.js";
 import { lockEnabled, setPin, removePin, checkPin, validPin, watchBackground } from "./lock.js";
 import { enablePush, pushEnabledHere, pushSupported, pushKeyMissing, testNotification } from "./push.js";
 
-const APP_VERSION = "2.3.8";
+const APP_VERSION = "2.3.9";
 
 const CATEGORIES = {
   "Professional": ["🎓", "catProfessional"], "Vehicle": ["🚗", "catVehicle"], "Tech/Domains": ["🌐", "catTech"],
@@ -62,8 +63,8 @@ function toast(msg, ms = 2600) {
   clearTimeout(toast._t); toast._t = setTimeout(() => el.classList.add("hidden"), ms);
 }
 const P = () => state.profile || {};
-function tz() { return P().timeZone || APP_DEFAULTS.timeZone; }
-function home() { return P().homeCurrency || APP_DEFAULTS.homeCurrency; }
+function tz() { return P().timeZone || (detectCountry() || {}).tz || APP_DEFAULTS.timeZone; }
+function home() { return P().homeCurrency || (detectCountry() || {}).currency || APP_DEFAULTS.homeCurrency; }
 function today() { return todayISO(tz()); }
 function fmtDate(iso) { return displayDate(iso, locale(), P().dateFormat || "auto"); }
 function money(amount, currency) {
@@ -84,37 +85,43 @@ function catName(c) { return t((CATEGORIES[c] || CATEGORIES.Other)[1]); }
 function inHome(amount, cur) { return toHome(amount, cur, home(), state.rates && state.rates.rates, P().rateOverrides); }
 
 // ---------- dialogs + back button ----------
-let closingFromHistory = false;
+let closingFromHistory = false, ownBack = false;
 function openDialog(d) { if (d.open) return; d.showModal(); history.pushState({ rwDialog: d.id }, ""); }
 function closeDialog(d) { if (d.open) d.close(); }
 document.querySelectorAll("dialog").forEach(d => {
   d.addEventListener("close", () => {
-    if (!closingFromHistory && history.state && history.state.rwDialog === d.id) history.back();
+    if (!closingFromHistory && history.state && history.state.rwDialog === d.id) { ownBack = true; history.back(); }
     if (d.id === "detailDialog" && state.paymentsUnsub) { state.paymentsUnsub(); state.paymentsUnsub = null; }
   });
   d.querySelectorAll("[data-close]").forEach(b => b.addEventListener("click", () => closeDialog(d)));
 });
 window.addEventListener("popstate", () => {
+  if (ownBack) { ownBack = false; return; } // our own tidying up after a window closed, not the Back button
   const open = [...document.querySelectorAll("dialog[open]")];
   if (open.length) { closingFromHistory = true; open[open.length - 1].close(); closingFromHistory = false; }
 });
 
 // ---------- language ----------
+function sel(el, opts, withAll) {
+  const v = el.value;
+  el.innerHTML = (withAll ? `<option value="all">${esc(t("allCategories"))}</option>` : "") +
+    opts.map(([val, label]) => `<option value="${esc(val)}">${esc(label)}</option>`).join("");
+  if (v) el.value = v;
+}
+// Over 240 countries in the order of the current language: filled when Settings opens, so the app still starts quickly
+function fillCountries() {
+  const order = new Intl.Collator(locale()).compare;
+  sel($("countrySelect"), [...COUNTRIES.map(c => [c.name, countryLabel(c.code, c.name)]).sort((a, b) => order(a[1], b[1])), ["Other", t("otherCountry")]]);
+}
 function fillStaticLists() {
-  const sel = (el, opts, withAll) => {
-    const v = el.value;
-    el.innerHTML = (withAll ? `<option value="all">${esc(t("allCategories"))}</option>` : "") +
-      opts.map(([val, label]) => `<option value="${esc(val)}">${esc(label)}</option>`).join("");
-    if (v) el.value = v;
-  };
   sel($("categorySelect"), Object.keys(CATEGORIES).map(c => [c, catIcon(c) + " " + catName(c)]));
   sel($("categoryFilter"), Object.keys(CATEGORIES).map(c => [c, catName(c)]), true);
   if (!$("categoryFilter").value) $("categoryFilter").value = "all";
   sel($("cycleSelect"), Object.keys(CYCLES).map(k => [k, t(CYCLE_KEYS[k])]));
-  sel($("countrySelect"), [...COUNTRIES.map(c => [c.name, countryLabel(c.code, c.name)]), ["Other", t("otherCountry")]]);
+  if ($("countrySelect").options.length) fillCountries();
   [$("languageSelect"), $("welcomeLang")].forEach(el => sel(el, LANG_LIST.map(l => [l[0], l[1]])));
   $("welcomeLang").value = getLang();
-  $("currencyList").innerHTML = CURRENCIES.map(c => `<option value="${c}">`).join("");
+  $("currencyList").innerHTML = [...new Set(COUNTRIES.map(c => c.currency))].sort().map(c => `<option value="${c}">`).join("");
   try {
     const zones = Intl.supportedValuesOf ? Intl.supportedValuesOf("timeZone") : [];
     $("tzList").innerHTML = zones.map(z => `<option value="${esc(z)}">`).join("");
@@ -297,7 +304,8 @@ $("templateGroup").addEventListener("change", () => {
 });
 $("templateSelect").addEventListener("change", () => {
   const tp = templates[Number($("templateSelect").value)];
-  services = tp && tp.items ? tp.items.map(asItem) : [];
+  const here = (countryByName(P().country) || {}).code;
+  services = tp && tp.items ? tp.items.map(asItem).filter(i => (!i.only || i.only === here) && (!i.not || i.not !== here)) : [];
   $("serviceSelect").innerHTML = `<option value="">${esc(t("templateChoose"))}</option>` +
     services.map((it, i) => `<option value="${i}">${esc(nm(it.name))}</option>`).join("");
   $("serviceWrap").classList.toggle("hidden", !services.length);
@@ -582,6 +590,7 @@ function fillSettingsText() {
 }
 $("settingsBtn").addEventListener("click", () => {
   const p = P();
+  fillCountries();
   sf.country.value = countryByName(p.country) ? p.country : "Other";
   sf.language.value = p.language || getLang();
   sf.homeCurrency.value = home();
@@ -679,6 +688,72 @@ $("icsAllBtn").addEventListener("click", () => {
   download("renewwise-" + today() + ".ics", buildIcs(state.items.filter(i => (i.status || "active") === "active")), "text/calendar");
   toast(t("exported"));
 });
+// ---------- import from a spreadsheet ----------
+let importer = null, importItems = [];
+function importError(key) {
+  $("importError").textContent = key ? t(key) : "";
+  $("importError").classList.toggle("hidden", !key);
+}
+function showImportStep(check) {
+  $("importStart").classList.toggle("hidden", check);
+  $("importCheck").classList.toggle("hidden", !check);
+}
+$("importBtn").addEventListener("click", async () => {
+  importError(""); showImportStep(false); importItems = [];
+  openDialog($("importDialog"));
+  try { importer = await import("./importer.js"); } catch (e) { importError("offline"); }
+});
+$("importChoose").addEventListener("click", () => { if (importer) { $("importFile").value = ""; $("importFile").click(); } });
+$("importExample").addEventListener("click", () => {
+  if (!importer) return;
+  const heads = ["name", "category", "provider", "cost", "currency", "cycle", "due", "notes"].map(k => t(k));
+  const next = days => addDays(today(), days);
+  const rows = [
+    [nm("Passport"), catName("Personal"), "", 100, home(), t("cyOneoff"), next(200), ""],
+    [nm("Domain name"), catName("Tech/Domains"), "Cloudflare", 10, "USD", t("cyAnnual"), next(45), ""]
+  ];
+  download("renewwise-example.csv", importer.exampleCsv([heads, ...rows], locale()), "text/csv");
+  toast(t("exported"));
+});
+$("importFile").addEventListener("change", async () => {
+  const file = $("importFile").files[0];
+  if (!file) return;
+  importError("");
+  let r;
+  try {
+    const own = keys => keys.map(k => t(k));
+    const names = (map, more) => Object.fromEntries(Object.entries(map).map(([k, keys]) => [k, own([].concat(keys, more && more[k] || []))]));
+    r = importer.understand(await importer.readTable(file), {
+      words: names({ name: "name", dueDate: ["due", "dueDate", "newDue"], category: "category", provider: "provider", cost: ["cost", "costLbl"],
+        currency: "currency", cycle: ["cycle", "cycleLbl"], reminders: "reminder", autoRenew: ["autoRenewLbl", "autoRenew"], isTrial: "trialLbl",
+        status: "status", paidVia: "paidVia", cancelUrl: "cancelUrl", notes: "notes", checklist: "checklist" }),
+      cycles: names(CYCLE_KEYS, { oneoff: "cyOneoffPlan", months: "every1Month", years: "every1Year" }),
+      categories: names(Object.fromEntries(Object.entries(CATEGORIES).map(([k, v]) => [k, v[1]]))),
+      statuses: names({ active: "statusActive", archived: "statusArchived", cancelled: "statusCancelled", done: "statusDone" }),
+      yes: t("yes"), home: home(), locale: locale(), existing: state.items, looksLikeCard: looksLikeCardNumber,
+      dayFirst: P().dateFormat === "MDY" ? false : P().dateFormat === "DMY" ? true : P().country !== "United States",
+      defaultLead: i => defaultLeadDays(i.cycle, i.everyN, i.isTrial)
+    });
+  } catch (e) { console.warn("Import:", e); return importError("impBad"); }
+  if (r.error) return importError(r.error === "many" ? "impMany" : "impHeadings");
+  importItems = r.items;
+  $("importFound").textContent = t("impFound", { n: r.items.length });
+  $("importList").innerHTML = r.items.slice(0, 5).map(i => `<li><span>${esc(i.name)}<br><small class="muted">${esc(cycleLabel(i))} · ${esc(money(i.cost, i.currency))}</small></span><strong>${esc(fmtDate(i.dueDate))}</strong></li>`).join("") +
+    (r.items.length > 5 ? `<li class="muted">+ ${r.items.length - 5}</li>` : "");
+  $("importInfo").innerHTML = [r.items.length && t("impCheck"), r.duplicates && t("impDup", { n: r.duplicates }),
+    r.skipped && t("impSkipped", { n: r.skipped }), r.cards && t("impCard")].filter(Boolean).map(esc).join("<br>");
+  $("importAdd").disabled = !r.items.length;
+  showImportStep(true);
+});
+$("importAdd").addEventListener("click", () => {
+  const items = importItems; importItems = [];
+  if (!items.length || !state.user) return;
+  const ids = addItems(state.user.uid, items);
+  items.forEach((i, n) => { if (i.status === "active") scheduleForItem({ id: ids[n], ...i, remindOn: remindOnFor(i.dueDate, i.leadDays) }); });
+  closeDialog($("importDialog"));
+  setTimeout(() => { closeDialog($("settingsDialog")); toast(t("impDone", { n: items.length })); }, 150);
+});
+
 $("signOutBtn").addEventListener("click", async () => {
   if (!confirm(t("confirmSignOut"))) return;
   closeDialog($("settingsDialog")); removePin(); await signOutUser();

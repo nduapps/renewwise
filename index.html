@@ -44,6 +44,7 @@
   <link rel="modulepreload" href="vendor/firebase-messaging.js">
   <link rel="modulepreload" href="js/app.js">
   <link rel="modulepreload" href="js/auth.js">
+  <link rel="modulepreload" href="js/countries.js">
   <link rel="modulepreload" href="js/currency.js">
   <link rel="modulepreload" href="js/dates.js">
   <link rel="modulepreload" href="js/db.js">
@@ -324,6 +325,7 @@
           <div class="actions wrap">
             <button type="button" class="btn" id="csvBtn" data-i18n="exportCsv"></button>
             <button type="button" class="btn" id="icsAllBtn" data-i18n="exportIcs"></button>
+            <button type="button" class="btn" id="importBtn" data-i18n="importBtn"></button>
           </div>
         </div>
       </details>
@@ -350,6 +352,30 @@
         <button type="submit" class="btn primary" data-i18n="saveSettings"></button>
       </div>
     </form>
+  </dialog>
+
+  <!-- Import from a spreadsheet: choose a file, check what was found, then add -->
+  <dialog id="importDialog" class="sheet">
+    <h2 data-i18n="impTitle"></h2>
+    <div id="importStart">
+      <p data-i18n="impIntro"></p>
+      <p id="importError" class="error hidden" role="alert"></p>
+      <div class="actions wrap">
+        <button type="button" class="btn primary" id="importChoose" data-i18n="impChoose"></button>
+        <button type="button" class="btn" id="importExample" data-i18n="impExample"></button>
+        <button type="button" class="btn" data-close data-i18n="cancel"></button>
+      </div>
+    </div>
+    <div id="importCheck" class="hidden">
+      <p><strong id="importFound"></strong></p>
+      <ul id="importList" class="payments"></ul>
+      <p id="importInfo" class="small muted"></p>
+      <div class="actions">
+        <button type="button" class="btn" data-close data-i18n="cancel"></button>
+        <button type="button" class="btn primary" id="importAdd" data-i18n="impAdd"></button>
+      </div>
+    </div>
+    <input type="file" id="importFile" class="hidden" accept=".xlsx,.csv,text/csv,text/comma-separated-values,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
   </dialog>
 
   <!-- PIN entry (set / confirm) -->

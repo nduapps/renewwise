@@ -1,32 +1,10 @@
-// presets.js - countries (with default currency and time zone) and ready-made templates.
+// presets.js - ready-made templates.
 // Templates fill in the form; prices are left for the user because they vary.
-
-export const COUNTRIES = [
-  { code: "NG", name: "Nigeria", currency: "NGN", tz: "Africa/Lagos" },
-  { code: "GH", name: "Ghana", currency: "GHS", tz: "Africa/Accra" },
-  { code: "KE", name: "Kenya", currency: "KES", tz: "Africa/Nairobi" },
-  { code: "ZA", name: "South Africa", currency: "ZAR", tz: "Africa/Johannesburg" },
-  { code: "CM", name: "Cameroon", currency: "XAF", tz: "Africa/Douala" },
-  { code: "CI", name: "Côte d'Ivoire", currency: "XOF", tz: "Africa/Abidjan" },
-  { code: "SN", name: "Senegal", currency: "XOF", tz: "Africa/Dakar" },
-  { code: "GB", name: "United Kingdom", currency: "GBP", tz: "Europe/London" },
-  { code: "IE", name: "Ireland", currency: "EUR", tz: "Europe/Dublin" },
-  { code: "FR", name: "France", currency: "EUR", tz: "Europe/Paris" },
-  { code: "DE", name: "Germany", currency: "EUR", tz: "Europe/Berlin" },
-  { code: "US", name: "United States", currency: "USD", tz: "America/New_York" },
-  { code: "CA", name: "Canada", currency: "CAD", tz: "America/Toronto" },
-  { code: "AE", name: "United Arab Emirates", currency: "AED", tz: "Asia/Dubai" },
-  { code: "IN", name: "India", currency: "INR", tz: "Asia/Kolkata" },
-  { code: "AU", name: "Australia", currency: "AUD", tz: "Australia/Sydney" }
-];
-
-export function countryByName(name) {
-  return COUNTRIES.find(c => c.name === name) || null;
-}
 
 // Templates in 3 levels: Template type > Template (subheading) > Service / item.
 // A template sets the defaults (category, cycle, reminders); an item fills the name and may override them.
 // Names: { en, fr }. Items may be a plain string (name only) or an object with overrides.
+// only / not: a country code, for items that belong to one country.
 // Translations of names, items and checklist steps are in the "presets" part of each language (js/i18n.js for French, js/lang/ for the rest).
 const V = "Vehicle", PE = "Personal", PR = "Professional", T = "Tech/Domains", S = "Software", U = "Utilities", D = "Dues/Society", PL = "Plans", O = "Other";
 const n = (en, fr) => ({ en, fr: fr || en });
@@ -77,8 +55,9 @@ export const TEMPLATE_GROUPS = [
     { name: n("Vehicle papers", "Papiers du véhicule"), category: V, cycle: "annual", reminders: [30, 7], items: [
       "Vehicle licence", "Roadworthiness certificate", "Third-party insurance", "Tinted glass permit"] },
     { name: n("Business compliance", "Conformité d'entreprise"), category: PR, cycle: "annual", reminders: [60, 30, 7], items: [
-      "CAC annual returns", "Tax filing", { name: "Trademark renewal", cycle: "years", everyN: 10, reminders: [180, 60] },
-      { name: "NAFDAC registration", cycle: "years", everyN: 5, reminders: [180, 60] }, "Premises permit"] }
+      { name: "CAC annual returns", only: "NG" }, { name: "Company annual return", not: "NG" }, "Tax filing", { name: "Trademark renewal", cycle: "years", everyN: 10, reminders: [180, 60] },
+      { name: "NAFDAC registration", only: "NG", cycle: "years", everyN: 5, reminders: [180, 60] },
+      { name: "Product registration", not: "NG", cycle: "years", everyN: 5, reminders: [180, 60] }, "Premises permit"] }
   ] },
   { key: "education", name: n("Education, Professional and Memberships", "Éducation, profession et adhésions"), templates: [
     { name: n("Online learning", "Formation en ligne"), category: S, cycle: "monthly", reminders: [1], items: ["Coursera", "Udemy", "LinkedIn Learning", "Duolingo", "Skillshare"] },
@@ -131,6 +110,3 @@ export const TEMPLATE_GROUPS = [
       checklist: ["Plan a gift or outing"] }
   ] }
 ];
-
-// All common currency codes for the currency box
-export const CURRENCIES = ["NGN", "USD", "GBP", "EUR", "GHS", "KES", "ZAR", "XAF", "XOF", "CAD", "AUD", "INR", "AED", "CNY", "JPY", "EGP", "MAD", "RWF", "UGX", "TZS"];
