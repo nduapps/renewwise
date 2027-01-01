@@ -1,10 +1,12 @@
 /**
- * RenewWise - daily reminder digest (Google Apps Script) - version 2.3.7, 12 languages
+ * RenewWise - daily reminder digest (Google Apps Script) - reminder job version 3 (1 January 2027), 12 languages
  *
  * Runs every morning, reads RenewWise items from Firestore and sends a push notification for anything
  * overdue, due today or coming up:
  *   - EVERY account (free and premium): push notification to every device they turned push on for (free to send)
  *   - No emails are sent to anyone, and the script has no permission to send email; reminders also show on the app screen
+ *   - A problem with one person or one record never stops the others: it is skipped, and people are tried once more at the end
+ *   - If someone still could not be reached, the run shows as Failed, so that Google can email you about it
  * To give someone Premium before Play Store billing exists, set their users/{uid} "plan" to "premium" in Firestore.
  *
  * Set these in Apps Script > Project Settings > Script Properties:
@@ -16,6 +18,9 @@
  */
 
 var DEFAULT_TZ = 'Africa/Lagos';
+var RETRY_WAIT_MS = 20000;        // pause before the second try
+var STOP_AFTER_MS = 5 * 60000;    // Google stops a run at 6 minutes, so finish tidily before that
+var MAX_ITEMS = 1000;             // most records read for one person
 
 // ---------- entry points ----------
 
@@ -42,48 +47,100 @@ function createDailyTrigger() {
 // ---------- main logic ----------
 
 function runDigest_(opts) {
+  var started = Date.now();
   var props = PropertiesService.getScriptProperties();
   var projectId = props.getProperty('PROJECT_ID');
   if (!projectId) throw new Error('Set PROJECT_ID in Project Settings > Script Properties first.');
   var appUrl = props.getProperty('APP_URL') || '';
+  var late = function () { return Date.now() - started > STOP_AFTER_MS; };
 
-  var users = listUsers_(projectId);
-  var summary = { usersChecked: users.length, itemsIncluded: 0 };
+  var users;
+  try { users = listUsers_(projectId); }
+  catch (e) { Utilities.sleep(RETRY_WAIT_MS); users = listUsers_(projectId); } // a second error ends the run as Failed
 
-  summary.pushesSent = 0;
-  users.forEach(function (u) {
-    var devices = listDevices_(projectId, u.id);
-    if (!devices.length) return;
+  var summary = { usersChecked: users.length, usersDone: 0, usersSkipped: 0, badRecords: 0, itemsIncluded: 0, pushesSent: 0 };
+  var waiting = users.map(function (u) { return { user: u, sentTo: {}, items: null }; });
 
-    var tz = u.data.timeZone || DEFAULT_TZ;
-    var today = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
-    var items = dueItems_(projectId, u.id, today).filter(function (it) {
-      return (it.data.status || 'active') === 'active' && (opts.test || it.data.lastNotified !== today) && reminderDue_(it.data, today);
-    });
-    if (!items.length) return;
-
-    var groups = { overdue: [], today: [], soon: [] };
-    items.forEach(function (it) {
-      var d = it.data.dueDate;
-      if (d < today) groups.overdue.push(it);
-      else if (d === today) groups.today.push(it);
-      else groups.soon.push(it);
-    });
-    ['overdue', 'today', 'soon'].forEach(function (k) {
-      groups[k].sort(function (a, b) { return a.data.dueDate < b.data.dueDate ? -1 : 1; });
-    });
-
-    var push = buildPush_(groups, items.length, u.data.language);
-    devices.forEach(function (dev) {
-      if (sendPush_(projectId, u.id, dev, push.title, push.body, appUrl)) summary.pushesSent++;
-    });
-
-    if (!opts.test) {
-      items.forEach(function (it) { markNotified_(projectId, u.id, it.id, today); });
+  for (var round = 1; round <= 2 && waiting.length; round++) {
+    if (round === 2) {
+      if (late()) break;
+      Utilities.sleep(RETRY_WAIT_MS);
     }
-    summary.itemsIncluded += items.length;
-  });
+    waiting = waiting.filter(function (job) {
+      if (late()) return true;
+      try {
+        remindUser_(projectId, job, appUrl, opts, summary);
+        summary.usersDone++;
+        return false;
+      } catch (e) {
+        Logger.log('Try ' + round + ', skipped ' + job.user.id + ': ' + String(e && e.message || e).slice(0, 300));
+        return true;
+      }
+    });
+  }
+
+  summary.usersSkipped = waiting.length;
+  Logger.log('Reminder job finished: ' + JSON.stringify(summary));
+  if (waiting.length) {
+    throw new Error(waiting.length + ' of ' + users.length + ' people could not be reached today. Everyone else was done.');
+  }
   return summary;
+}
+
+// Sends one person's reminder. job remembers what was already sent, so that a second try never repeats a notification.
+function remindUser_(projectId, job, appUrl, opts, summary) {
+  var u = job.user;
+  var devices = listDevices_(projectId, u.id);
+  if (!devices.length && !job.items) return;
+
+  var today = todayIn_(u.data.timeZone);
+  if (!job.items) {
+    job.items = dueItems_(projectId, u.id, today).filter(function (it) {
+      if ((it.data.status || 'active') !== 'active') return false;
+      if (!goodItem_(it)) {
+        if (!job.countedBad) summary.badRecords++;
+        Logger.log('Left out a badly made record of ' + u.id);
+        return false;
+      }
+      return (opts.test || it.data.lastNotified !== today) && reminderDue_(it.data, today);
+    });
+    job.countedBad = true;
+    summary.itemsIncluded += job.items.length;
+  }
+  if (!job.items.length) return;
+
+  var groups = { overdue: [], today: [], soon: [] };
+  job.items.forEach(function (it) {
+    var d = it.data.dueDate;
+    if (d < today) groups.overdue.push(it);
+    else if (d === today) groups.today.push(it);
+    else groups.soon.push(it);
+  });
+  ['overdue', 'today', 'soon'].forEach(function (k) {
+    groups[k].sort(function (a, b) { return a.data.dueDate < b.data.dueDate ? -1 : 1; });
+  });
+
+  var push = buildPush_(groups, job.items.length, u.data.language);
+  var problem = null;
+  devices.forEach(function (dev) {
+    if (job.sentTo[dev.id]) return;
+    try {
+      if (sendPush_(projectId, u.id, dev, push.title, push.body, appUrl)) { job.sentTo[dev.id] = true; summary.pushesSent++; }
+    } catch (e) { problem = e; }
+  });
+  if (Object.keys(job.sentTo).length && !opts.test) markNotified_(projectId, u.id, job.items, today);
+  if (problem) throw problem; // one of this person's phones is tried again in the second round
+}
+
+function todayIn_(zone) {
+  try { if (typeof zone === 'string' && zone) return Utilities.formatDate(new Date(), zone, 'yyyy-MM-dd'); } catch (e) {}
+  return Utilities.formatDate(new Date(), DEFAULT_TZ, 'yyyy-MM-dd');
+}
+
+// The app always saves a name and a real date. Anything else did not come from the app.
+function goodItem_(it) {
+  var d = it.data;
+  return typeof d.name === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d.dueDate) && /^[A-Za-z0-9_-]{1,128}$/.test(it.id);
 }
 
 // Items with several reminders (e.g. 90, 30, 7 days) are sent on each reminder date and then daily
@@ -132,11 +189,12 @@ function listUsers_(projectId) {
 
 // Items whose reminder date has arrived (remindOn <= today).
 function dueItems_(projectId, uid, today) {
-  var url = base_(projectId) + '/users/' + uid + ':runQuery';
+  var url = base_(projectId) + '/users/' + encodeURIComponent(uid) + ':runQuery';
   var res = request_(projectId, url, 'post', {
     structuredQuery: {
       from: [{ collectionId: 'items' }],
-      where: { fieldFilter: { field: { fieldPath: 'remindOn' }, op: 'LESS_THAN_OR_EQUAL', value: { stringValue: today } } }
+      where: { fieldFilter: { field: { fieldPath: 'remindOn' }, op: 'LESS_THAN_OR_EQUAL', value: { stringValue: today } } },
+      limit: MAX_ITEMS
     }
   });
   var out = [];
@@ -146,9 +204,18 @@ function dueItems_(projectId, uid, today) {
   return out;
 }
 
-function markNotified_(projectId, uid, itemId, today) {
-  var url = base_(projectId) + '/users/' + uid + '/items/' + itemId + '?updateMask.fieldPaths=lastNotified';
-  request_(projectId, url, 'patch', { fields: { lastNotified: { stringValue: today } } });
+// Notes on every item, in one step for up to 400 items, that today's reminder has gone out.
+function markNotified_(projectId, uid, items, today) {
+  var folder = 'projects/' + projectId + '/databases/(default)/documents/users/' + uid + '/items/';
+  for (var i = 0; i < items.length; i += 400) {
+    var res = request_(projectId, base_(projectId) + ':batchWrite', 'post', { writes: items.slice(i, i + 400).map(function (it) {
+      return { update: { name: folder + it.id, fields: { lastNotified: { stringValue: today } } },
+        updateMask: { fieldPaths: ['lastNotified'] }, currentDocument: { exists: true } };
+    }) });
+    (res.status || []).forEach(function (st) { // 5 and 9 mean the person has just deleted that item
+      if (st.code && st.code !== 5 && st.code !== 9) throw new Error('Could not note a sent reminder: ' + st.message);
+    });
+  }
 }
 
 function idFromName_(name) { return name.split('/').pop(); }
@@ -206,14 +273,9 @@ function escapeHtml_(s) {
 // ---------- Push notifications (Firebase Cloud Messaging) ----------
 
 function listDevices_(projectId, uid) {
-  try {
-    var res = request_(projectId, base_(projectId) + '/users/' + uid + '/devices?pageSize=50', 'get');
-    return (res.documents || []).map(function (d) { return { id: idFromName_(d.name), data: decodeFields_(d.fields) }; })
-      .filter(function (d) { return d.data.token; });
-  } catch (e) {
-    Logger.log('Could not list devices for ' + uid + ': ' + e.message);
-    return [];
-  }
+  var res = request_(projectId, base_(projectId) + '/users/' + encodeURIComponent(uid) + '/devices?pageSize=50', 'get');
+  return (res.documents || []).map(function (d) { return { id: idFromName_(d.name), data: decodeFields_(d.fields) }; })
+    .filter(function (d) { return typeof d.data.token === 'string' && d.data.token; });
 }
 
 // Notification words: title, overdue, today, coming up. English and French titles are made in buildPush_.
@@ -233,11 +295,11 @@ var PUSH_TEXT = {
 };
 
 function buildPush_(groups, total, lang) {
-  var w = PUSH_TEXT[lang] || PUSH_TEXT.en;
+  var w = Object.prototype.hasOwnProperty.call(PUSH_TEXT, lang) ? PUSH_TEXT[lang] : PUSH_TEXT.en;
   var title = lang === 'fr' ? total + ' renouvellement' + (total === 1 ? '' : 's') + ' à traiter'
     : w[0] ? w[0].replace('{n}', total)
     : total + (total === 1 ? ' renewal needs attention' : ' renewals need attention');
-  var names = groups.overdue.concat(groups.today, groups.soon).slice(0, 3).map(function (it) { return it.data.name; });
+  var names = groups.overdue.concat(groups.today, groups.soon).slice(0, 3).map(function (it) { return it.data.name.slice(0, 80); });
   var parts = [];
   if (groups.overdue.length) parts.push(w[1] + ': ' + groups.overdue.length);
   if (groups.today.length) parts.push(w[2] + ': ' + groups.today.length);
@@ -246,6 +308,7 @@ function buildPush_(groups, total, lang) {
 }
 
 // Sends one push. Removes the device record if Google says the token is no longer valid.
+// Gives an error for a passing Google problem, so that this phone is tried again.
 function sendPush_(projectId, uid, dev, title, body, appUrl) {
   var res = UrlFetchApp.fetch('https://fcm.googleapis.com/v1/projects/' + projectId + '/messages:send', {
     method: 'post', muteHttpExceptions: true, contentType: 'application/json',
@@ -259,10 +322,12 @@ function sendPush_(projectId, uid, dev, title, body, appUrl) {
   if (code === 200) return true;
   var text = res.getContentText();
   if (code === 404 || text.indexOf('UNREGISTERED') >= 0 || (code === 400 && text.indexOf('registration token') >= 0)) {
-    try { request_(projectId, base_(projectId) + '/users/' + uid + '/devices/' + dev.id, 'delete'); } catch (e) {}
+    try { request_(projectId, base_(projectId) + '/users/' + encodeURIComponent(uid) + '/devices/' + encodeURIComponent(dev.id), 'delete'); } catch (e) {}
     Logger.log('Removed expired device ' + dev.id);
+  } else if (code === 400 || text.indexOf('SENDER_ID_MISMATCH') >= 0) {
+    Logger.log('Left out a phone that Google does not accept: ' + text.slice(0, 300));
   } else {
-    Logger.log('Push failed (' + code + '): ' + text.slice(0, 300));
+    throw new Error('Push failed (' + code + '): ' + text.slice(0, 300));
   }
   return false;
 }
